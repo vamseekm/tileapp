@@ -48,7 +48,7 @@ struct WindowCaptureService {
                 continue
             }
             
-            if let thumbnail = try? await captureWindowThumbnail(window: window, app: app) {
+            if let thumbnail = try? await captureWindowThumbnail(window: window, processID: app.processIdentifier) {
                 thumbnails.append(thumbnail)
             }
         }
@@ -56,9 +56,31 @@ struct WindowCaptureService {
         return thumbnails
     }
     
+    /// Captures thumbnail for a single window
+    static func captureThumbnail(
+        windowID: CGWindowID,
+        processID: pid_t
+    ) async throws -> WindowThumbnail? {
+        let availableContent = try await SCShareableContent.excludingDesktopWindows(
+            false,
+            onScreenWindowsOnly: true
+        )
+        
+        guard let window = availableContent.windows.first(where: { $0.windowID == windowID }) else {
+            return nil
+        }
+        
+        let size = window.frame.size
+        if size.width < 50 || size.height < 50 {
+            return nil
+        }
+        
+        return try await captureWindowThumbnail(window: window, processID: processID)
+    }
+    
     private static func captureWindowThumbnail(
         window: SCWindow,
-        app: RunningApp
+        processID: pid_t
     ) async throws -> WindowThumbnail? {
         let size = window.frame.size
         let windowTitle = window.title ?? "Untitled Window"
@@ -89,7 +111,7 @@ struct WindowCaptureService {
             image: image,
             windowTitle: windowTitle,
             windowFrame: windowFrame,
-            processID: app.processIdentifier
+            processID: processID
         )
     }
     

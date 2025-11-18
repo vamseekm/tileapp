@@ -47,6 +47,25 @@ struct WindowDetectionService {
         return windowIDs
     }
     
+    /// Gets a map of Process ID to list of sorted valid window IDs
+    static func getAllWindowIDsByProcessID() -> [pid_t: [CGWindowID]] {
+        guard let windowList = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
+            return [:]
+        }
+        
+        var processWindows: [pid_t: [CGWindowID]] = [:]
+        
+        for windowInfo in windowList {
+            if let ownerPID = windowInfo[kCGWindowOwnerPID as String] as? pid_t,
+               isValidWindow(windowInfo),
+               let windowID = windowInfo[kCGWindowNumber as String] as? CGWindowID {
+                processWindows[ownerPID, default: []].append(windowID)
+            }
+        }
+        
+        return processWindows
+    }
+    
     private static func isValidWindow(_ windowInfo: [String: Any]) -> Bool {
         if let bounds = windowInfo[kCGWindowBounds as String] as? [String: Any],
            let width = bounds["Width"] as? CGFloat,

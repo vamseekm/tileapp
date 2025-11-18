@@ -24,11 +24,15 @@ struct RunningApp: Identifiable, Hashable, Equatable {
     }
 }
 
-struct WindowThumbnail: Identifiable {
+struct WindowThumbnail: Identifiable, Equatable {
     let id: CGWindowID
     let image: NSImage
     let windowTitle: String
     let windowFrame: CGRect
     let processID: pid_t
+    
+    static func == (lhs: WindowThumbnail, rhs: WindowThumbnail) -> Bool {
+        return lhs.id == rhs.id
+    }
 }
 

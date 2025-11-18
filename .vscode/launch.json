@@ -1,0 +1,22 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:helloapp}",
+            "name": "Debug helloapp",
+            "program": "${workspaceFolder:helloapp}/.build/debug/helloapp",
+            "preLaunchTask": "swift: Build Debug helloapp"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:helloapp}",
+            "name": "Release helloapp",
+            "program": "${workspaceFolder:helloapp}/.build/release/helloapp",
+            "preLaunchTask": "swift: Build Release helloapp"
+        }
+    ]
+}

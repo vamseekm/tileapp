@@ -13,9 +13,11 @@ struct WindowSizeCalculator {
         static let iconSpacing: CGFloat = 8
         static let thumbnailWidth: CGFloat = 120
         static let thumbnailSpacing: CGFloat = 6
-        static let horizontalPadding: CGFloat = 16
+        static let horizontalPadding: CGFloat = 0  // Zero padding for edge-to-edge
         static let minWidth: CGFloat = 300
         static let rowHeight: CGFloat = 88 // 80px content + 8px padding
+        static let rowSpacing: CGFloat = 4
+        static let footerHeight: CGFloat = 44 // Height for quit button area
         static let minHeight: CGFloat = 200
         static let verticalPadding: CGFloat = 16
         static let screenMargin: CGFloat = 40
@@ -69,7 +71,8 @@ struct WindowSizeCalculator {
         screenFrame: CGRect
     ) -> CGFloat {
         let maxHeight = screenFrame.height - Constants.screenMargin
-        let calculatedHeight = CGFloat(appCount) * Constants.rowHeight + Constants.verticalPadding
+        let spacingTotal = CGFloat(max(0, appCount - 1)) * Constants.rowSpacing
+        let calculatedHeight = CGFloat(appCount) * Constants.rowHeight + spacingTotal + Constants.verticalPadding + Constants.footerHeight
         return min(max(Constants.minHeight, calculatedHeight), maxHeight)
     }
     
