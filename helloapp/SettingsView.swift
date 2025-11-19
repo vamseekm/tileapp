@@ -7,7 +7,7 @@ struct SettingsView: View {
                 .font(.title)
                 .padding()
             Text("Blank Settings Window")
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
         }
         .frame(width: 400, height: 300)
     }

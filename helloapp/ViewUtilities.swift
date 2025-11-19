@@ -36,8 +36,8 @@ struct QuitButton: View {
             Image(systemName: "power")
                 .padding(8)
                 .background(Color(NSColor.controlBackgroundColor).opacity(0.8))
-                .cornerRadius(6)
-                .foregroundColor(.red)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .foregroundStyle(.red)
         }
         .buttonStyle(.plain)
         .frame(width: 48)

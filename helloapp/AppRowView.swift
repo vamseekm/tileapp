@@ -27,7 +27,7 @@ struct AppRowView: View {
                     } else {
                         Text("No windows")
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundStyle(.secondary)
                             .frame(height: 80)
                             .transition(.opacity)
                     }
@@ -36,26 +36,26 @@ struct AppRowView: View {
                 if isHovered {
                     Text(localHoveredTitle ?? " ")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.white)
+                        .foregroundStyle(.white)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(localHoveredTitle != nil ? Color.black.opacity(0.7) : Color.clear)
-                        .cornerRadius(4)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                         .transition(.opacity.animation(.easeInOut(duration: 0.15)))
                 }
             }
         }
         .padding(isHovered ? 10 : 4)
-        .background(
+        .background {
             RoundedRectangle(cornerRadius: 8)
                 .fill(isHovered ? Color.white.opacity(0.25) : Color.clear)
-        )
-        .overlay(
+        }
+        .overlay {
             RoundedRectangle(cornerRadius: 8)
                 .stroke(isHovered ? Color.white.opacity(0.5) : Color.clear, lineWidth: 1)
-        )
+        }
         .scaleEffect(isHovered ? 1.02 : 1.0, anchor: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, isHovered ? 6 : 12)
@@ -76,11 +76,11 @@ struct AppIconView: View {
             
                 .resizable()
                 .frame(width: 48, height: 48)
-                .cornerRadius(8)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
         } else {
             Image(systemName: "app.fill")
                 .frame(width: 48, height: 48)
-                .foregroundColor(.gray)
+                .foregroundStyle(.gray)
         }
     }
 }
@@ -116,8 +116,8 @@ struct ThumbnailButton: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(height: 80)
-                .cornerRadius(6)
-                .overlay(
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay {
                     ZStack(alignment: .bottomLeading) {
                         RoundedRectangle(cornerRadius: 6)
                             .stroke(isHovered ? Color.white.opacity(0.9) : Color.white.opacity(0.6), lineWidth: 1)
@@ -125,15 +125,15 @@ struct ThumbnailButton: View {
                         
                         Text(thumbnail.windowTitle)
                             .font(.system(size: 9, weight: .medium))
-                            .foregroundColor(.white)
+                            .foregroundStyle(.white)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .padding(4)
                             .background(Color.black.opacity(0.6))
-                            .cornerRadius(4)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                             .padding(4)
                     }
-                )
+                }
                 .scaleEffect(isPressed ? 0.95 : 1.0)
                 .animation(.easeInOut(duration: 0.1), value: isPressed)
                 .animation(.easeInOut(duration: 0.2), value: isHovered)

@@ -15,7 +15,7 @@ struct PermissionCheckView: View {
             
             Text("HelloApp needs these permissions to function correctly.")
                 .multilineTextAlignment(.center)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
             
             VStack(spacing: 20) {
                 PermissionRow(
@@ -40,12 +40,12 @@ struct PermissionCheckView: View {
             
             if permissionsService.allPermissionsGranted {
                 Text("All permissions granted!")
-                    .foregroundColor(.green)
+                    .foregroundStyle(.green)
                     .fontWeight(.medium)
             } else {
                 Text("Please grant permissions to continue.")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             
             Button("Check Again") {
@@ -74,14 +74,14 @@ struct PermissionRow: View {
                     .font(.headline)
                 Text(description)
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             
             Spacer()
             
             if isGranted {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundColor(.green)
+                    .foregroundStyle(.green)
                     .font(.title2)
             } else {
                 Button("Grant") {
@@ -92,11 +92,11 @@ struct PermissionRow: View {
         }
         .padding()
         .background(Color(nsColor: .controlBackgroundColor))
-        .cornerRadius(10)
-        .overlay(
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(Color.gray.opacity(0.2), lineWidth: 1)
-        )
+        }
     }
 }
 

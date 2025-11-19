@@ -25,7 +25,7 @@ struct helloappApp: App {
             SettingsView()
                 .onAppear {
                     // Ensure settings window is front and center
-                    NSApp.activate(ignoringOtherApps: true)
+                    NSRunningApplication.current.activate(options: .activateAllWindows)
                 }
         }
         .windowResizability(.contentSize)
@@ -44,15 +44,19 @@ struct RootView: View {
         Group {
             if permissionsService.allPermissionsGranted {
                 ContentView()
-                    .background(TransparentBackground())
-                    .background(WindowAccessor { window in
-                        WindowConfigurator.configureWindowForApp(window)
-                    })
+                    .background { TransparentBackground() }
+                    .background {
+                        WindowAccessor { window in
+                            WindowConfigurator.configureWindowForApp(window)
+                        }
+                    }
             } else {
                 PermissionCheckView()
-                    .background(WindowAccessor { window in
-                        WindowConfigurator.configureWindowForPermissions(window)
-                    })
+                    .background {
+                        WindowAccessor { window in
+                            WindowConfigurator.configureWindowForPermissions(window)
+                        }
+                    }
             }
         }
         .onChange(of: permissionsService.allPermissionsGranted) { _, granted in
@@ -70,7 +74,7 @@ struct MenuBarContent: View {
     var body: some View {
         Button("Settings...") {
             openWindow(id: "settings")
-            NSApp.activate(ignoringOtherApps: true)
+            NSRunningApplication.current.activate(options: .activateAllWindows)
         }
         .keyboardShortcut(",")
         

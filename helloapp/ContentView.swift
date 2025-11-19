@@ -50,7 +50,7 @@ struct ContentView: View {
         }
         .ignoresSafeArea()
         .background(Color.clear)
-        .background(WindowAccessor { self.hostWindow = $0 })
+        .background { WindowAccessor { self.hostWindow = $0 } }
         .onAppear {
             setupWindow()
         }

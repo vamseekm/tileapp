@@ -17,8 +17,12 @@ struct WindowFocusService {
         // 1. Activate the application first
         if let app = NSRunningApplication(processIdentifier: thumbnail.processID) {
             print("WindowFocusService: Activating app \(app.localizedName ?? "")")
-            let success = app.activate(options: .activateIgnoringOtherApps)
-            print("WindowFocusService: App activation result: \(success)")
+            if #available(macOS 14.0, *) {
+                NSApp.yieldActivation(to: app)
+            } else {
+                let success = app.activate(options: .activateIgnoringOtherApps)
+                print("WindowFocusService: App activation result: \(success)")
+            }
         }
         
         // Check Accessibility permissions
