@@ -12,6 +12,20 @@ import AppKit
 struct helloappApp: App {
     @StateObject private var permissionsService = PermissionsService.shared
     
+    init() {
+        // Terminate other instances of the app
+        if let bundleID = Bundle.main.bundleIdentifier {
+            let otherApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            let currentApp = NSRunningApplication.current
+            
+            for app in otherApps {
+                if app.processIdentifier != currentApp.processIdentifier {
+                    app.terminate()
+                }
+            }
+        }
+    }
+    
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -57,12 +71,6 @@ struct RootView: View {
                             WindowConfigurator.configureWindowForPermissions(window)
                         }
                     }
-            }
-        }
-        .onChange(of: permissionsService.allPermissionsGranted) { _, granted in
-            if granted {
-                // Open settings window when permissions are granted
-                openWindow(id: "settings")
             }
         }
     }

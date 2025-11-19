@@ -32,37 +32,13 @@ struct AppRowView: View {
                             .transition(.opacity)
                     }
                 }
-                
-                if isHovered {
-                    Text(localHoveredTitle ?? " ")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(localHoveredTitle != nil ? Color.black.opacity(0.7) : Color.clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .transition(.opacity.animation(.easeInOut(duration: 0.15)))
-                }
             }
         }
-        .padding(isHovered ? 10 : 4)
-        .background {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(isHovered ? Color.white.opacity(0.25) : Color.clear)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(isHovered ? Color.white.opacity(0.5) : Color.clear, lineWidth: 1)
-        }
-        .scaleEffect(isHovered ? 1.02 : 1.0, anchor: .leading)
+        .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, isHovered ? 6 : 12)
+        .padding(.horizontal, 12)
         .onHover { hovering in
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                isHovered = hovering
-            }
+            isHovered = hovering
         }
     }
 }
@@ -132,6 +108,7 @@ struct ThumbnailButton: View {
                             .background(Color.black.opacity(0.6))
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                             .padding(4)
+                            .opacity(0) // Hide title but keep layout if needed, or remove entirely if overlay is not needed
                     }
                 }
                 .scaleEffect(isPressed ? 0.95 : 1.0)

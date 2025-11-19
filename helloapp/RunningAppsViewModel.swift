@@ -199,7 +199,10 @@ class RunningAppsViewModel: ObservableObject {
             print("Warning: Could not find thumbnail for window ID: \(windowID)")
             return
         }
-        WindowFocusService.focusWindow(windowID: windowID, thumbnail: thumbnail)
+        
+        Task {
+            await WindowFocusService.focusWindow(windowID: windowID, thumbnail: thumbnail)
+        }
     }
     
     private func findThumbnail(windowID: CGWindowID) -> WindowThumbnail? {

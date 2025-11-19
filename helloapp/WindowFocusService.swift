@@ -11,79 +11,103 @@ import ApplicationServices
 
 struct WindowFocusService {
     /// Focuses a window by its window ID using AXUIElement directly
-    static func focusWindow(windowID: CGWindowID, thumbnail: WindowThumbnail) {
+    static func focusWindow(windowID: CGWindowID, thumbnail: WindowThumbnail) async {
         print("WindowFocusService: Focusing window ID: \(windowID), processID: \(thumbnail.processID)")
         
-        // 1. Activate the application first
-        if let app = NSRunningApplication(processIdentifier: thumbnail.processID) {
-            print("WindowFocusService: Activating app \(app.localizedName ?? "")")
-            if #available(macOS 14.0, *) {
-                NSApp.yieldActivation(to: app)
-            } else {
-                let success = app.activate(options: .activateIgnoringOtherApps)
-                print("WindowFocusService: App activation result: \(success)")
-            }
+        // 1. Activate the application first and wait for it
+        guard let app = NSRunningApplication(processIdentifier: thumbnail.processID) else {
+            print("WindowFocusService: Could not find running application")
+            return
         }
         
-        // Check Accessibility permissions
+        let activated = await activateApp(app)
+        if !activated {
+            print("WindowFocusService: Failed to activate app, proceeding anyway...")
+        }
+        
+        // 2. Check Accessibility permissions
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
         let accessEnabled = AXIsProcessTrustedWithOptions(options as CFDictionary)
         if !accessEnabled {
             print("WindowFocusService: WARNING - Accessibility permissions not granted!")
-            print("WindowFocusService: Please enable in System Settings > Privacy & Security > Accessibility")
+            return
         }
         
-        // Create AXUIElement for the app
-        let appElement = AXUIElementCreateApplication(thumbnail.processID)
+        // 3. Find the window (with retries)
+        guard let window = await findWindowWithRetries(windowID: windowID, processID: thumbnail.processID, thumbnail: thumbnail) else {
+            print("WindowFocusService: Could not find matching window after retries")
+            return
+        }
         
-        // Fetch the window list through the app's AXUIElement
+        // 4. Focus the specific window
+        await focusWindowElement(window)
+    }
+    
+    private static func activateApp(_ app: NSRunningApplication) async -> Bool {
+        print("WindowFocusService: Activating app \(app.localizedName ?? "")")
+        
+        // Try multiple activation methods
+        if #available(macOS 14.0, *) {
+            NSApp.yieldActivation(to: app)
+        } else {
+            app.activate(options: [.activateIgnoringOtherApps])
+        }
+        
+        // Wait for it to be active
+        for _ in 0..<20 { // Wait up to 0.2 second total
+            if app.isActive { return true }
+            try? await Task.sleep(nanoseconds: 10_000_000) // 0.01s
+        }
+        
+        // Force activate again if needed
+        app.activate(options: [.activateIgnoringOtherApps])
+        return app.isActive
+    }
+    
+    private static func findWindowWithRetries(windowID: CGWindowID, processID: pid_t, thumbnail: WindowThumbnail) async -> AXUIElement? {
+        for attempt in 1...10 {
+            if let window = findWindow(windowID: windowID, processID: processID, thumbnail: thumbnail) {
+                return window
+            }
+            // print("WindowFocusService: Window not found, retrying (attempt \(attempt))...")
+            try? await Task.sleep(nanoseconds: 10_000_000) // 0.01s
+        }
+        return nil
+    }
+    
+    private static func findWindow(windowID: CGWindowID, processID: pid_t, thumbnail: WindowThumbnail) -> AXUIElement? {
+        let appElement = AXUIElementCreateApplication(processID)
+        
         var windowListRef: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowListRef)
         
         guard result == .success, let windows = windowListRef as? [AXUIElement] else {
-            print("WindowFocusService: Failed to get windows list. Result: \(result.rawValue)")
-            print("WindowFocusService: This might indicate missing Accessibility permissions.")
-            print("WindowFocusService: Error details - AXError: \(result)")
-            return
+            return nil
         }
         
-        print("WindowFocusService: Found \(windows.count) AX windows, searching for window ID: \(windowID)")
-        
-        // Try to match by Index (Z-order correlation)
-        // This is useful for overlapping windows where frames are identical
-        let sortedWindowIDs = WindowDetectionService.getSortedWindowIDs(for: thumbnail.processID)
-        print("WindowFocusService: Found \(sortedWindowIDs.count) valid CG windows")
-        
-        var targetWindow: AXUIElement?
-        
-        // Strategy 1: Index Matching (if counts match)
-        if sortedWindowIDs.count == windows.count {
-            if let index = sortedWindowIDs.firstIndex(of: windowID) {
-                print("WindowFocusService: Found match by Z-order index: \(index)")
-                if index < windows.count {
-                    targetWindow = windows[index]
-                }
+        // Strategy 1: AXWindowNumber / _AXWindowNumber
+        for window in windows {
+            var value: CFTypeRef?
+            // Try standard attribute
+            if AXUIElementCopyAttributeValue(window, "AXWindowNumber" as CFString, &value) == .success,
+               let number = value as? NSNumber, CGWindowID(number.uint32Value) == windowID {
+                return window
+            }
+            // Try private attribute
+            if AXUIElementCopyAttributeValue(window, "_AXWindowNumber" as CFString, &value) == .success,
+               let number = value as? NSNumber, CGWindowID(number.uint32Value) == windowID {
+                return window
             }
         }
         
-        // Strategy 2: Frame Matching (Fallback or Verification)
-        if targetWindow == nil {
-            print("WindowFocusService: Falling back to frame matching")
-            
-            // Use thumbnail frame if available, or current frame
+        // Strategy 2: Frame Matching (Fallback)
             let targetFrame = thumbnail.windowFrame
-            print("WindowFocusService: Target window frame: \(targetFrame), title: \(thumbnail.windowTitle)")
+        var bestMatch: (window: AXUIElement, score: Double)?
             
-            var bestMatch: (window: AXUIElement, score: Double)?
-            var bestMatchFrame: CGRect?
-            
-            for (index, window) in windows.enumerated() {
-                guard let windowFrame = getWindowFrame(from: window) else {
-                    print("WindowFocusService: Window \(index) - could not get frame")
-                    continue
-                }
+        for window in windows {
+            guard let windowFrame = getWindowFrame(from: window) else { continue }
                 
-                // Get window title for debugging/matching
+            // Get title
                 var titleRef: CFTypeRef?
                 var windowTitle = ""
                 if AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &titleRef) == .success,
@@ -92,56 +116,22 @@ struct WindowFocusService {
                 }
                 
                 let score = calculateFrameDifference(windowFrame, targetFrame)
-                print("WindowFocusService: Window \(index) - title: '\(windowTitle)', frame: \(windowFrame), score: \(score)")
                 
-                // Perfect match (within 10 pixels)
+            // Perfect match
                 if score < 10 {
-                    // If we have multiple perfect matches, we might have a problem.
-                    // But usually the first one (top-most) is the one we interact with if they are stacked.
-                    // If they are NOT stacked, this finds the correct one.
-                    if targetWindow == nil {
-                         targetWindow = window
-                         print("WindowFocusService: Found perfect match at index \(index)!")
-                         // If checking for ambiguity, we could continue searching.
-                         // But breaking early is usually safer unless we use index matching.
-                         break 
-                    }
+                if windowTitle == thumbnail.windowTitle { return window } // Strong match
+                if bestMatch == nil { bestMatch = (window, score) } // Keep first perfect match
                 }
                 
-                // Secondary match: Title match + reasonable frame match
+            // Secondary match
                 if windowTitle == thumbnail.windowTitle && score < 50 {
-                     if bestMatch == nil || score < bestMatch!.score {
-                         bestMatch = (window, score)
-                         bestMatchFrame = windowFrame
-                     }
-                }
-                
-                // Track best match based on frame score alone
                 if bestMatch == nil || score < bestMatch!.score {
                     bestMatch = (window, score)
-                    bestMatchFrame = windowFrame
+                }
                 }
             }
             
-            if targetWindow == nil {
-                targetWindow = bestMatch?.window
-                if let bestFrame = bestMatchFrame {
-                    print("WindowFocusService: Using best match with score: \(bestMatch?.score ?? 0), frame: \(bestFrame)")
-                }
-            }
-        }
-        
-        guard let window = targetWindow else {
-            print("WindowFocusService: Could not find matching window for ID: \(windowID)")
-            return
-        }
-        
-        print("WindowFocusService: Found window, focusing...")
-        
-        // Increase delay to ensure app activation completes
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            focusWindowElement(window)
-        }
+        return bestMatch?.window
     }
     
     private static func getWindowFrame(from window: AXUIElement) -> CGRect? {
@@ -174,7 +164,7 @@ struct WindowFocusService {
         return Double(posDiff + sizeDiff)
     }
     
-    private static func focusWindowElement(_ window: AXUIElement) {
+    private static func focusWindowElement(_ window: AXUIElement) async {
         print("WindowFocusService: Focusing window element directly")
         
         // Check if window is minimized and unminimize it first
@@ -187,16 +177,15 @@ struct WindowFocusService {
             print("WindowFocusService: Unminimize result: \(unminResult.rawValue)")
             
             // Wait a bit after unminimizing
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                performFocusActions(window)
-            }
+            try? await Task.sleep(nanoseconds: 50_000_000) // 0.05s
+            await performFocusActions(window)
             return
         }
         
-        performFocusActions(window)
+        await performFocusActions(window)
     }
     
-    private static func performFocusActions(_ window: AXUIElement) {
+    private static func performFocusActions(_ window: AXUIElement) async {
         // First, try to set as main window (this often helps)
         let mainValue: CFTypeRef = kCFBooleanTrue!
         let mainResult = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, mainValue)
@@ -211,7 +200,8 @@ struct WindowFocusService {
         }
         
         // Small delay before setting focus
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        try? await Task.sleep(nanoseconds: 10_000_000) // 0.01s
+        
             // Set focus directly using kAXFocusedAttribute
             let focusValue: CFTypeRef = kCFBooleanTrue!
             let focusResult = AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, focusValue)
@@ -224,7 +214,5 @@ struct WindowFocusService {
                 print("  - Missing Accessibility permissions")
                 print("  - Window doesn't accept focus")
             }
-        }
-        
     }
 }

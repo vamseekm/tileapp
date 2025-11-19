@@ -17,7 +17,7 @@ struct WindowSizeCalculator {
         static let minWidth: CGFloat = 300
         static let rowHeight: CGFloat = 88 // 80px content + 8px padding
         static let rowLabelHeight: CGFloat = 16 // Extra height for the label above the row
-        static let rowSpacing: CGFloat = 4
+        static let rowSpacing: CGFloat = 0 // Reduced from 4 to 0 to remove gap
         static let footerHeight: CGFloat = 44 // Height for quit button area
         static let titleHeaderHeight: CGFloat = 28 // Height for hover title header (24px height + 4px padding)
         static let minHeight: CGFloat = 200
@@ -79,13 +79,12 @@ struct WindowSizeCalculator {
         let maxHeight = screenFrame.height - Constants.screenMargin
         let spacingTotal = CGFloat(max(0, appCount - 1)) * Constants.rowSpacing
         
-        // If an app is hovered, one row expands by roughly the title height + spacing + padding increase
-        // Title (14) + Spacing (4) + Padding Delta (12) + Alignment Offset (~20) = ~50pt expansion
-        // We deliberately over-expand slightly to ensuring the "magnify" effect lifts the top enough to keep the icon stable vertically
-        let expansionHeight: CGFloat = hasHoveredApp ? 50 : 0
+        // Removed expansion height since we removed the hover title
+        let expansionHeight: CGFloat = 0
         
         // Added topPadding to accommodate the first row's floating title
-        let calculatedHeight = CGFloat(appCount) * Constants.rowHeight + spacingTotal + Constants.verticalPadding + Constants.topPadding + expansionHeight // Removed footerHeight
+        // Added extra buffer (20) to prevent last row cutoff
+        let calculatedHeight = CGFloat(appCount) * Constants.rowHeight + spacingTotal + Constants.verticalPadding + Constants.topPadding + expansionHeight + 20
         return min(max(Constants.minHeight, calculatedHeight), maxHeight)
     }
     
