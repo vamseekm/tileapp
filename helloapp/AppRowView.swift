@@ -88,32 +88,34 @@ struct ThumbnailButton: View {
         Button(action: {
             onThumbnailClick(thumbnail.id)
         }) {
-            Image(nsImage: thumbnail.image)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(height: 80)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay {
-                    ZStack(alignment: .bottomLeading) {
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(isHovered ? Color.white.opacity(0.9) : Color.white.opacity(0.6), lineWidth: 1)
-                            .shadow(color: isHovered ? Color.white.opacity(0.5) : Color.clear, radius: isHovered ? 4 : 0)
-                        
-                        Text(thumbnail.windowTitle)
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .padding(4)
-                            .background(Color.black.opacity(0.6))
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .padding(4)
-                            .opacity(0) // Hide title but keep layout if needed, or remove entirely if overlay is not needed
-                    }
+            LiveWindowPreview(
+                windowID: thumbnail.id,
+                initialImage: thumbnail.image,
+                isHovered: isHovered
+            )
+            .frame(height: 80)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay {
+                ZStack(alignment: .bottomLeading) {
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(isHovered ? Color.white.opacity(0.9) : Color.white.opacity(0.6), lineWidth: 1)
+                        .shadow(color: isHovered ? Color.white.opacity(0.5) : Color.clear, radius: isHovered ? 4 : 0)
+                    
+                    Text(thumbnail.windowTitle)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .padding(4)
+                        .background(Color.black.opacity(0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .padding(4)
+                        .opacity(0) // Hide title but keep layout if needed, or remove entirely if overlay is not needed
                 }
-                .scaleEffect(isPressed ? 0.95 : 1.0)
-                .animation(.easeInOut(duration: 0.1), value: isPressed)
-                .animation(.easeInOut(duration: 0.2), value: isHovered)
+            }
+            .scaleEffect(isPressed ? 0.95 : 1.0)
+            .animation(.easeInOut(duration: 0.1), value: isPressed)
+            .animation(.easeInOut(duration: 0.2), value: isHovered)
         }
         .buttonStyle(ScaleButtonStyle(isPressed: $isPressed))
         .onHover { hovering in

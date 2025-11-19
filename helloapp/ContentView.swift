@@ -31,6 +31,7 @@ struct ContentView: View {
                             },
                             hoveredWindowTitle: $viewModel.hoveredWindowTitle
                         )
+                        .environmentObject(sideBarService) // Pass sideBarService down
                         .onHover { hovering in
                             if hovering {
                                 viewModel.hoveredAppId = app.id

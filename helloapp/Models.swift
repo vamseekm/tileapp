@@ -36,3 +36,8 @@ struct WindowThumbnail: Identifiable, Equatable {
     }
 }
 
+struct AppConfig {
+    static let unfocusedFPS: Int = 1
+    static let focusedFPS: Int = 1
+}
+

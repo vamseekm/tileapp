@@ -30,7 +30,7 @@ class RunningAppsViewModel: ObservableObject {
             await checkForUpdates()
         }
         
-        // Start polling loop
+        // Start polling loop for app/window changes
         monitorTask = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 500_000_000) // Check every 0.5 seconds
@@ -140,7 +140,7 @@ class RunningAppsViewModel: ObservableObject {
     }
     
     @MainActor
-    private func updateWindowThumbnailsAsync(for app: RunningApp, newWindowIDs: [CGWindowID]) async {
+    private func updateWindowThumbnailsAsync(for app: RunningApp, newWindowIDs: [CGWindowID], forceRefresh: Bool = false) async {
         // Don't set loading state for updates to avoid spinner
         
         var currentThumbnails = windowThumbnails[app.id] ?? []
@@ -169,6 +169,22 @@ class RunningAppsViewModel: ObservableObject {
                      self.recalculateMaxThumbnails()
                  }
              }
+        }
+        
+        // 4. If forceRefresh is true, refresh existing thumbnails
+        if forceRefresh {
+            // Refresh existing windows that weren't just added
+            let existingWindowIDs = newWindowIDSet.intersection(currentWindowIDs)
+            for windowID in existingWindowIDs {
+                if let thumbnail = try? await WindowCaptureService.captureThumbnail(windowID: windowID, processID: app.processIdentifier) {
+                    if var currentList = self.windowThumbnails[app.id] {
+                        if let index = currentList.firstIndex(where: { $0.id == windowID }) {
+                            currentList[index] = thumbnail
+                            self.windowThumbnails[app.id] = currentList
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -202,6 +218,27 @@ class RunningAppsViewModel: ObservableObject {
         
         Task {
             await WindowFocusService.focusWindow(windowID: windowID, thumbnail: thumbnail)
+            
+            // Force refresh thumbnails for the app that owns the window
+            if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
+                // 1. Refresh the specific focused window thumbnail immediately
+                if let updatedThumbnail = try? await WindowCaptureService.captureThumbnail(windowID: windowID, processID: app.processIdentifier) {
+                    if var currentList = self.windowThumbnails[app.id] {
+                        if let index = currentList.firstIndex(where: { $0.id == windowID }) {
+                            currentList[index] = updatedThumbnail
+                            self.windowThumbnails[app.id] = currentList
+                        }
+                    }
+                }
+                
+                // 2. Get current window IDs for this app
+                let windowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
+                // 3. Update other thumbnails without full rebuild (no spinner)
+                await updateWindowThumbnailsAsync(for: app, newWindowIDs: windowIDs)
+            }
+            
+            // Scan for window changes and refresh thumbnails after focus
+            await checkForUpdates()
         }
     }
     
