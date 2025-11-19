@@ -14,101 +14,71 @@ struct helloappApp: App {
     
     var body: some Scene {
         WindowGroup {
-            if permissionsService.allPermissionsGranted {
-                ContentView()
-                    .background(TransparentBackground())
-                    .onAppear {
-                        configureWindowForApp()
-                    }
-            } else {
-                PermissionCheckView()
-                    .onAppear {
-                        configureWindowForPermissions()
-                    }
-            }
+            RootView()
+                .environmentObject(permissionsService)
         }
         // We handle window styling manually to switch between modes
         .windowStyle(.hiddenTitleBar) 
         .defaultSize(width: 600, height: 800)
-    }
-    
-    func configureWindowForApp() {
-        // Set activation policy to accessory to prevent focus stealing
-        NSApp.setActivationPolicy(.accessory)
         
-        // Give a slight delay to ensure window is ready
-        DispatchQueue.main.async {
-            if let window = NSApplication.shared.windows.first {
-                // Make window transparent and borderless
-                window.styleMask = [.borderless, .fullSizeContentView, .nonactivatingPanel]
-                window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-                window.isOpaque = false
-                window.backgroundColor = .clear
-                window.hasShadow = true
-                window.titlebarAppearsTransparent = true
-                window.titleVisibility = .hidden
-                
-                // Keep window always on top
-                window.level = .floating
-                
-                // Position window: left horizontally, center vertically
-                if let screen = NSScreen.main {
-                    let screenFrame = screen.visibleFrame
-                    let windowHeight = window.frame.height
-                    
-                    // Left aligned horizontally
-                    let x = screenFrame.minX
-                    // Center aligned vertically
-                    let y = screenFrame.midY - (windowHeight / 2)
-                    
-                    window.setFrameOrigin(NSPoint(x: x, y: y))
-                    // Ensure size is correct (optional, but good practice)
-                    // window.setContentSize(NSSize(width: 600, height: 800))
+        WindowGroup(id: "settings") {
+            SettingsView()
+                .onAppear {
+                    // Ensure settings window is front and center
+                    NSApp.activate(ignoringOtherApps: true)
                 }
-                
-                // Enable clicking through transparent parts if needed, 
-                // but since we have a background(TransparentBackground), we might want clicks.
-                // standard behavior is fine.
-            }
+        }
+        .windowResizability(.contentSize)
+        
+        MenuBarExtra("HelloApp", systemImage: "square.stack.3d.up") {
+            MenuBarContent()
         }
     }
+}
+
+struct RootView: View {
+    @EnvironmentObject var permissionsService: PermissionsService
+    @Environment(\.openWindow) var openWindow
     
-    func configureWindowForPermissions() {
-        // Set activation policy to regular so user can interact with permissions dialog normally
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
-        
-        DispatchQueue.main.async {
-            if let window = NSApplication.shared.windows.first {
-                // Restore standard window appearance
-                window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-                window.isOpaque = true
-                window.backgroundColor = NSColor.windowBackgroundColor
-                window.hasShadow = true
-                window.titlebarAppearsTransparent = false
-                window.titleVisibility = .visible
-                window.title = "Permissions Required"
-                
-                // Reset level
-                window.level = .normal
-                
-                // Center the window
-                window.center()
-                
-                // Set a reasonable size for the permission window
-                window.setContentSize(NSSize(width: 500, height: 400))
+    var body: some View {
+        Group {
+            if permissionsService.allPermissionsGranted {
+                ContentView()
+                    .background(TransparentBackground())
+                    .background(WindowAccessor { window in
+                        WindowConfigurator.configureWindowForApp(window)
+                    })
+            } else {
+                PermissionCheckView()
+                    .background(WindowAccessor { window in
+                        WindowConfigurator.configureWindowForPermissions(window)
+                    })
+            }
+        }
+        .onChange(of: permissionsService.allPermissionsGranted) { _, granted in
+            if granted {
+                // Open settings window when permissions are granted
+                openWindow(id: "settings")
             }
         }
     }
 }
 
-struct TransparentBackground: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor.clear.cgColor
-        return view
-    }
+struct MenuBarContent: View {
+    @Environment(\.openWindow) var openWindow
     
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    var body: some View {
+        Button("Settings...") {
+            openWindow(id: "settings")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        .keyboardShortcut(",")
+        
+        Divider()
+        
+        Button("Quit") {
+            NSApplication.shared.terminate(nil)
+        }
+        .keyboardShortcut("q")
+    }
 }

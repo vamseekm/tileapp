@@ -93,6 +93,21 @@ struct WindowDetectionService {
         return nil
     }
     
+    /// Gets a map of Window ID to window info dictionary
+    static func getWindowInfoMap() -> [CGWindowID: [String: Any]] {
+        guard let windowList = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
+            return [:]
+        }
+        
+        var map: [CGWindowID: [String: Any]] = [:]
+        for windowInfo in windowList {
+            if let windowID = windowInfo[kCGWindowNumber as String] as? CGWindowID {
+                map[windowID] = windowInfo
+            }
+        }
+        return map
+    }
+    
     /// Extracts frame from window info dictionary
     static func extractFrame(from windowInfo: [String: Any]) -> CGRect? {
         guard let bounds = windowInfo[kCGWindowBounds as String] as? [String: Any],

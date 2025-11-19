@@ -13,13 +13,16 @@ struct WindowSizeCalculator {
         static let iconSpacing: CGFloat = 8
         static let thumbnailWidth: CGFloat = 120
         static let thumbnailSpacing: CGFloat = 6
-        static let horizontalPadding: CGFloat = 0  // Zero padding for edge-to-edge
+        static let horizontalPadding: CGFloat = 24  // Padding for row scaling (12 * 2)
         static let minWidth: CGFloat = 300
         static let rowHeight: CGFloat = 88 // 80px content + 8px padding
+        static let rowLabelHeight: CGFloat = 16 // Extra height for the label above the row
         static let rowSpacing: CGFloat = 4
         static let footerHeight: CGFloat = 44 // Height for quit button area
+        static let titleHeaderHeight: CGFloat = 28 // Height for hover title header (24px height + 4px padding)
         static let minHeight: CGFloat = 200
         static let verticalPadding: CGFloat = 16
+        static let topPadding: CGFloat = 16 // Extra top padding to accommodate floating titles
         static let screenMargin: CGFloat = 40
     }
     
@@ -32,7 +35,8 @@ struct WindowSizeCalculator {
     static func calculateSize(
         appCount: Int,
         maxThumbnailCount: Int,
-        screenFrame: CGRect
+        screenFrame: CGRect,
+        hasHoveredApp: Bool = false
     ) -> WindowSize {
         let width = calculateWidth(
             maxThumbnailCount: maxThumbnailCount,
@@ -41,7 +45,8 @@ struct WindowSizeCalculator {
         
         let height = calculateHeight(
             appCount: appCount,
-            screenFrame: screenFrame
+            screenFrame: screenFrame,
+            hasHoveredApp: hasHoveredApp
         )
         
         let position = calculatePosition(
@@ -68,11 +73,19 @@ struct WindowSizeCalculator {
     
     private static func calculateHeight(
         appCount: Int,
-        screenFrame: CGRect
+        screenFrame: CGRect,
+        hasHoveredApp: Bool
     ) -> CGFloat {
         let maxHeight = screenFrame.height - Constants.screenMargin
         let spacingTotal = CGFloat(max(0, appCount - 1)) * Constants.rowSpacing
-        let calculatedHeight = CGFloat(appCount) * Constants.rowHeight + spacingTotal + Constants.verticalPadding + Constants.footerHeight
+        
+        // If an app is hovered, one row expands by roughly the title height + spacing + padding increase
+        // Title (14) + Spacing (4) + Padding Delta (12) + Alignment Offset (~20) = ~50pt expansion
+        // We deliberately over-expand slightly to ensuring the "magnify" effect lifts the top enough to keep the icon stable vertically
+        let expansionHeight: CGFloat = hasHoveredApp ? 50 : 0
+        
+        // Added topPadding to accommodate the first row's floating title
+        let calculatedHeight = CGFloat(appCount) * Constants.rowHeight + spacingTotal + Constants.verticalPadding + Constants.topPadding + expansionHeight // Removed footerHeight
         return min(max(Constants.minHeight, calculatedHeight), maxHeight)
     }
     
