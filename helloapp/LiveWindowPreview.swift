@@ -30,14 +30,32 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
             
             let config = SCStreamConfiguration()
             
-            // Optimize resolution: Scale down to reduce memory and CPU usage
-            // Target height of 300px provides good quality for the ~80pt thumbnail (approx 3x density)
-            let targetHeight: CGFloat = 300
-            let aspectRatio = window.frame.width / window.frame.height
-            let targetWidth = targetHeight * aspectRatio
+            // Optimize resolution:
+            // If high-res needed (hovered/large preview), use native window size or a larger target.
+            // If unfocused (small thumbnail), scale down.
+            // We can infer need based on FPS or separate param, but FPS is a good proxy for "active interest"
             
-            config.width = Int(targetWidth)
-            config.height = Int(targetHeight)
+            let isHighQuality = fps >= AppConfig.focusedFPS
+            
+            let targetWidth: Int
+            let targetHeight: Int
+            
+            if isHighQuality {
+                // Use native resolution (or at least higher than thumbnail) for large preview
+                // Capture at 1x scale of the window to avoid blurriness on large displays
+                // Assuming standard retina 2x, we might want to capture at a reasonable cap if window is huge
+                targetWidth = Int(window.frame.width)
+                targetHeight = Int(window.frame.height)
+            } else {
+                // Thumbnail optimized
+                let thumbHeight: CGFloat = 300
+                let aspectRatio = window.frame.width / window.frame.height
+                targetWidth = Int(thumbHeight * aspectRatio)
+                targetHeight = Int(thumbHeight)
+            }
+            
+            config.width = targetWidth
+            config.height = targetHeight
             config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
             config.queueDepth = 3
             config.showsCursor = false

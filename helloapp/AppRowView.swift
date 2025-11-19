@@ -6,6 +6,7 @@ struct AppRowView: View {
     let thumbnails: [WindowThumbnail]?
     let onThumbnailClick: (CGWindowID) -> Void
     @Binding var hoveredWindowTitle: String?
+    @Binding var hoveredThumbnail: WindowThumbnail?
     @State private var localHoveredTitle: String?
     @State private var isHovered: Bool = false
     
@@ -22,7 +23,12 @@ struct AppRowView: View {
                         .frame(width: 100, height: 60)
                         .transition(.opacity)
                     } else if let thumbnails = thumbnails, !thumbnails.isEmpty {
-                        ThumbnailGridView(thumbnails: thumbnails, onThumbnailClick: onThumbnailClick, hoveredWindowTitle: $localHoveredTitle)
+                        ThumbnailGridView(
+                            thumbnails: thumbnails,
+                            onThumbnailClick: onThumbnailClick,
+                            hoveredWindowTitle: $localHoveredTitle,
+                            hoveredThumbnail: $hoveredThumbnail
+                        )
                             .transition(.opacity)
                     } else {
                         Text("No windows")
@@ -65,11 +71,17 @@ struct ThumbnailGridView: View {
     let thumbnails: [WindowThumbnail]
     let onThumbnailClick: (CGWindowID) -> Void
     @Binding var hoveredWindowTitle: String?
+    @Binding var hoveredThumbnail: WindowThumbnail?
     
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(thumbnails) { thumbnail in
-                ThumbnailButton(thumbnail: thumbnail, onThumbnailClick: onThumbnailClick, hoveredWindowTitle: $hoveredWindowTitle)
+                ThumbnailButton(
+                    thumbnail: thumbnail,
+                    onThumbnailClick: onThumbnailClick,
+                    hoveredWindowTitle: $hoveredWindowTitle,
+                    hoveredThumbnail: $hoveredThumbnail
+                )
                     .transition(.opacity.combined(with: .scale))
             }
         }
@@ -81,6 +93,7 @@ struct ThumbnailButton: View {
     let thumbnail: WindowThumbnail
     let onThumbnailClick: (CGWindowID) -> Void
     @Binding var hoveredWindowTitle: String?
+    @Binding var hoveredThumbnail: WindowThumbnail?
     @State private var isPressed = false
     @State private var isHovered = false
     
@@ -113,17 +126,24 @@ struct ThumbnailButton: View {
                         .opacity(0) // Hide title but keep layout if needed, or remove entirely if overlay is not needed
                 }
             }
-            .scaleEffect(isPressed ? 0.95 : 1.0)
+            .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.1 : 1.0))
             .animation(.easeInOut(duration: 0.1), value: isPressed)
             .animation(.easeInOut(duration: 0.2), value: isHovered)
         }
         .buttonStyle(ScaleButtonStyle(isPressed: $isPressed))
+        .zIndex(isHovered ? 1 : 0)
         .onHover { hovering in
             isHovered = hovering
             if hovering {
                 hoveredWindowTitle = thumbnail.windowTitle
-            } else if hoveredWindowTitle == thumbnail.windowTitle {
+                hoveredThumbnail = thumbnail
+            } else {
+                if hoveredWindowTitle == thumbnail.windowTitle {
                 hoveredWindowTitle = nil
+                }
+                if hoveredThumbnail == thumbnail {
+                    hoveredThumbnail = nil
+                }
             }
         }
     }

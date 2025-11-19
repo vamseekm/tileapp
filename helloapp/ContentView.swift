@@ -12,6 +12,8 @@ import Combine
 struct ContentView: View {
     @StateObject private var viewModel = RunningAppsViewModel()
     @StateObject private var sideBarService = SideBarService()
+    @StateObject private var previewOverlay = PreviewOverlayWindow()
+    @StateObject private var blurWindow = BackgroundBlurWindow()
     @State private var windowSizeUpdateTask: DispatchWorkItem?
     @State private var hostWindow: NSWindow?
     @State private var isInteractionEnabled: Bool = false
@@ -29,7 +31,8 @@ struct ContentView: View {
                                 print("Thumbnail clicked - Window ID: \(windowID)")
                                 viewModel.focusWindow(windowID: windowID)
                             },
-                            hoveredWindowTitle: $viewModel.hoveredWindowTitle
+                            hoveredWindowTitle: $viewModel.hoveredWindowTitle,
+                            hoveredThumbnail: $viewModel.hoveredThumbnail
                         )
                         .environmentObject(sideBarService) // Pass sideBarService down
                         .onHover { hovering in
@@ -57,6 +60,8 @@ struct ContentView: View {
         }
         .onDisappear {
             viewModel.stopMonitoring()
+            previewOverlay.hide()
+            blurWindow.hide()
         }
         .onChange(of: viewModel.isInitialLoadComplete) { _, isComplete in
             if isComplete {
@@ -93,8 +98,18 @@ struct ContentView: View {
                 }
             }
         }
-        .onChange(of: sideBarService.isVisible) { _, _ in
+        .onChange(of: sideBarService.isVisible) { _, isVisible in
             updateWindowSize()
+            if !isVisible {
+                previewOverlay.hide()
+                blurWindow.hide()
+            } else {
+                // Only show blur if we are visible
+                blurWindow.show()
+            }
+        }
+        .onChange(of: viewModel.hoveredThumbnail) { _, thumbnail in
+            previewOverlay.update(with: thumbnail, anchorWindow: hostWindow)
         }
     }
     
@@ -119,6 +134,16 @@ struct ContentView: View {
         let targetX = sideBarService.isVisible ? visibleX : hiddenX
         
         let targetFrame = NSRect(x: targetX, y: size.position.y, width: size.width, height: size.height)
+        
+        // If frame hasn't changed, skip animation and interaction disable to prevent flicker
+        if window.frame == targetFrame {
+            sideBarService.windowFrame = targetFrame
+            if sideBarService.isVisible {
+                isInteractionEnabled = true
+            }
+            return
+        }
+        
         sideBarService.windowFrame = targetFrame
         
         // Disable interaction immediately if hiding or starting animation

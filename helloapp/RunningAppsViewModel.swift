@@ -10,6 +10,7 @@ class RunningAppsViewModel: ObservableObject {
     @Published var isInitialLoadComplete: Bool = false
     @Published var hoveredWindowTitle: String? = nil
     @Published var hoveredAppId: String? = nil
+    @Published var hoveredThumbnail: WindowThumbnail? = nil
     
     private var monitorTask: Task<Void, Never>?
     
