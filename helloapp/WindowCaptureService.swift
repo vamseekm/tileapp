@@ -13,14 +13,14 @@ import CoreImage
 
 class WindowCaptureOutput: NSObject, SCStreamOutput {
     var lastFrame: NSImage?
+    private static let context = CIContext()
     
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         
         let ciImage = CIImage(cvPixelBuffer: imageBuffer)
-        let context = CIContext()
         
-        if let cgImage = context.createCGImage(ciImage, from: ciImage.extent) {
+        if let cgImage = WindowCaptureOutput.context.createCGImage(ciImage, from: ciImage.extent) {
             self.lastFrame = NSImage(cgImage: cgImage, size: ciImage.extent.size)
         }
     }
@@ -117,11 +117,19 @@ struct WindowCaptureService {
     
     private static func createStreamConfiguration(size: CGSize) -> SCStreamConfiguration {
         let config = SCStreamConfiguration()
-        config.width = Int(size.width)
-        config.height = Int(size.height)
+        
+        // Scale down for thumbnail
+        let targetHeight: CGFloat = 300
+        let ratio = size.width / size.height
+        let targetWidth = targetHeight * ratio
+        
+        config.width = Int(targetWidth)
+        config.height = Int(targetHeight)
         config.minimumFrameInterval = CMTime(value: 1, timescale: 1)
         config.queueDepth = 1
         config.showsCursor = false
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        config.colorSpaceName = CGColorSpace.sRGB
         return config
     }
 }

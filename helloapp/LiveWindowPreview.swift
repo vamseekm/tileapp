@@ -3,11 +3,13 @@ import ScreenCaptureKit
 import CoreMedia
 import Combine
 
+@MainActor
 class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
     @Published var currentFrame: NSImage?
     private var stream: SCStream?
     private var configuration: SCStreamConfiguration?
     private let windowID: CGWindowID
+    private let context = CIContext()
     
     init(windowID: CGWindowID) {
         self.windowID = windowID
@@ -27,11 +29,20 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
             let filter = SCContentFilter(desktopIndependentWindow: window)
             
             let config = SCStreamConfiguration()
-            config.width = Int(window.frame.width)
-            config.height = Int(window.frame.height)
+            
+            // Optimize resolution: Scale down to reduce memory and CPU usage
+            // Target height of 300px provides good quality for the ~80pt thumbnail (approx 3x density)
+            let targetHeight: CGFloat = 300
+            let aspectRatio = window.frame.width / window.frame.height
+            let targetWidth = targetHeight * aspectRatio
+            
+            config.width = Int(targetWidth)
+            config.height = Int(targetHeight)
             config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
             config.queueDepth = 3
             config.showsCursor = false
+            config.pixelFormat = kCVPixelFormatType_32BGRA
+            config.colorSpaceName = CGColorSpace.sRGB
             
             self.configuration = config
             
@@ -63,15 +74,16 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
         }
     }
     
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+    nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         
         let ciImage = CIImage(cvPixelBuffer: imageBuffer)
-        let context = CIContext()
         
+        // Reuse the existing CIContext instead of creating a new one every frame
+        // Accessing 'context' (let property) is safe from nonisolated context
         if let cgImage = context.createCGImage(ciImage, from: ciImage.extent) {
             let nsImage = NSImage(cgImage: cgImage, size: ciImage.extent.size)
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 self.currentFrame = nsImage
             }
         }
