@@ -131,6 +131,7 @@ class RunningAppsViewModel: ObservableObject {
             for id in appsToRemove {
                 windowThumbnails.removeValue(forKey: id)
                 loadingApps.remove(id)
+                // Do NOT remove from ThumbnailCacheService here to persist cache across temporary disappearances
             }
             recalculateMaxThumbnails()
         }
@@ -171,7 +172,18 @@ class RunningAppsViewModel: ObservableObject {
                 
                 runningApps.append(newApp)
                 runningApps.sort { $0.name < $1.name }
-                await fetchWindowThumbnailsAsync(for: newApp)
+                
+                // Check cache first
+                if let cachedThumbnails = await ThumbnailCacheService.shared.getThumbnails(for: newApp.id) {
+                    self.windowThumbnails[newApp.id] = cachedThumbnails
+                    self.recalculateMaxThumbnails()
+                    // Trigger background refresh
+                    Task {
+                        await fetchWindowThumbnailsAsync(for: newApp, forceRefresh: true)
+                    }
+                } else {
+                    await fetchWindowThumbnailsAsync(for: newApp)
+                }
             }
         }
         
@@ -206,8 +218,20 @@ class RunningAppsViewModel: ObservableObject {
         if !windowIDs.isEmpty {
             runningApps.append(newApp)
             runningApps.sort { $0.name < $1.name }
-            await fetchWindowThumbnailsAsync(for: newApp)
+            
+            // Check cache first
+            if let cachedThumbnails = await ThumbnailCacheService.shared.getThumbnails(for: newApp.id) {
+                self.windowThumbnails[newApp.id] = cachedThumbnails
+                self.recalculateMaxThumbnails()
+                // Trigger background refresh
+                Task {
+                    await fetchWindowThumbnailsAsync(for: newApp, forceRefresh: true)
+                }
+            } else {
+                await fetchWindowThumbnailsAsync(for: newApp)
+            }
         }
+
     }
     
     @MainActor
@@ -224,6 +248,7 @@ class RunningAppsViewModel: ObservableObject {
         windowThumbnails.removeValue(forKey: id)
         loadingApps.remove(id)
         recalculateMaxThumbnails()
+        // Note: We are NOT clearing the cache in ThumbnailCacheService to keep it for next launch/re-detection
     }
     
     @MainActor
@@ -256,6 +281,7 @@ class RunningAppsViewModel: ObservableObject {
         if !addedWindowIDs.isEmpty || currentThumbnails.count != (windowThumbnails[app.id]?.count ?? 0) {
             self.windowThumbnails[app.id] = currentThumbnails
             self.recalculateMaxThumbnails()
+            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentThumbnails)
         }
         
         // 3. Capture new thumbnails one by one
@@ -263,11 +289,12 @@ class RunningAppsViewModel: ObservableObject {
              if let thumbnail = try? await WindowCaptureService.captureThumbnail(windowID: windowID, processID: app.processIdentifier) {
                  if var currentList = self.windowThumbnails[app.id] {
                      // Check if we already have this window ID to prevent duplicates from race conditions
-                     if !currentList.contains(where: { $0.id == windowID }) {
-                         currentList.append(thumbnail)
-                         self.windowThumbnails[app.id] = currentList
-                         self.recalculateMaxThumbnails()
-                     }
+                      if !currentList.contains(where: { $0.id == windowID }) {
+                          currentList.append(thumbnail)
+                          self.windowThumbnails[app.id] = currentList
+                          self.recalculateMaxThumbnails()
+                          await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
+                      }
                  }
              }
         }
@@ -281,6 +308,7 @@ class RunningAppsViewModel: ObservableObject {
                         if let index = currentList.firstIndex(where: { $0.id == windowID }) {
                             currentList[index] = thumbnail
                             self.windowThumbnails[app.id] = currentList
+                            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
                         }
                     }
                 }
@@ -289,13 +317,16 @@ class RunningAppsViewModel: ObservableObject {
     }
 
     @MainActor
-    private func fetchWindowThumbnailsAsync(for app: RunningApp) async {
-        loadingApps.insert(app.id)
+    private func fetchWindowThumbnailsAsync(for app: RunningApp, forceRefresh: Bool = false) async {
+        if !forceRefresh {
+            loadingApps.insert(app.id)
+        }
         
         do {
             let thumbnails = try await WindowCaptureService.captureThumbnails(for: app)
             self.windowThumbnails[app.id] = thumbnails
             self.recalculateMaxThumbnails()
+            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: thumbnails)
             self.loadingApps.remove(app.id)
         } catch {
             self.windowThumbnails[app.id] = []
@@ -327,6 +358,7 @@ class RunningAppsViewModel: ObservableObject {
                         if let index = currentList.firstIndex(where: { $0.id == windowID }) {
                             currentList[index] = updatedThumbnail
                             self.windowThumbnails[app.id] = currentList
+                            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
                         }
                     }
                 }
