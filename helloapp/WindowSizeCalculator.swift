@@ -11,11 +11,10 @@ struct WindowSizeCalculator {
     struct Constants {
         static let iconWidth: CGFloat = 48
         static let iconSpacing: CGFloat = 8
-        static let thumbnailWidth: CGFloat = 120
-        static let thumbnailSpacing: CGFloat = 6
-        static let horizontalPadding: CGFloat = 24  // Padding for row scaling (12 * 2)
+        static let thumbnailSpacing: CGFloat = 12 // Updated to match AppRowView
+        static let horizontalPadding: CGFloat = 44  // Padding for row scaling (16*2 outer + 12 inner)
         static let minWidth: CGFloat = 300
-        static let rowHeight: CGFloat = 88 // 80px content + 8px padding
+        static let rowHeight: CGFloat = 100 // 96px content + 4px padding
         static let rowLabelHeight: CGFloat = 16 // Extra height for the label above the row
         static let rowSpacing: CGFloat = 0 // Reduced from 4 to 0 to remove gap
         static let footerHeight: CGFloat = 44 // Height for quit button area
@@ -61,8 +60,13 @@ struct WindowSizeCalculator {
         maxThumbnailCount: Int,
         screenFrame: CGRect
     ) -> CGFloat {
+        // Calculate dynamic thumbnail width based on screen aspect ratio
+        // Height is fixed at 80 in AppRowView
+        let aspectRatio = screenFrame.width / screenFrame.height
+        let thumbnailWidth = 80 * aspectRatio
+        
         let spacingCount = max(0, maxThumbnailCount - 1)
-        let thumbnailsTotalWidth = CGFloat(maxThumbnailCount) * Constants.thumbnailWidth +
+        let thumbnailsTotalWidth = CGFloat(maxThumbnailCount) * thumbnailWidth +
             CGFloat(spacingCount) * Constants.thumbnailSpacing
         let calculatedWidth = Constants.iconWidth + Constants.iconSpacing +
             thumbnailsTotalWidth + Constants.horizontalPadding

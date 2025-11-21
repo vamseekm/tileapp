@@ -21,7 +21,7 @@ struct ContentView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             if viewModel.isInitialLoadComplete {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(viewModel.runningApps) { app in
                         AppRowView(
                             app: app,

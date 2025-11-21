@@ -128,19 +128,23 @@ struct LiveWindowPreview: View {
             .resizable()
             .aspectRatio(contentMode: .fit)
             .task {
-                if sideBarService.isVisible {
-                    await streamer.startStreaming(fps: isHovered ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
+                if sideBarService.isVisible && isHovered {
+                    await streamer.startStreaming(fps: AppConfig.focusedFPS)
                 }
             }
-            .onChange(of: isHovered) { _, newValue in
-                if sideBarService.isVisible {
-                    streamer.updateFrameRate(fps: newValue ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
+            .onChange(of: isHovered) { _, isHovered in
+                if isHovered && sideBarService.isVisible {
+                    Task {
+                        await streamer.startStreaming(fps: AppConfig.focusedFPS)
+                    }
+                } else {
+                    streamer.stopStreaming()
                 }
             }
             .onChange(of: sideBarService.isVisible) { _, isVisible in
-                if isVisible {
+                if isVisible && isHovered {
                     Task {
-                        await streamer.startStreaming(fps: isHovered ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
+                        await streamer.startStreaming(fps: AppConfig.focusedFPS)
                     }
                 } else {
                     streamer.stopStreaming()
@@ -149,10 +153,9 @@ struct LiveWindowPreview: View {
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background {
                     streamer.stopStreaming()
-                } else if sideBarService.isVisible {
-                    // active or inactive (visible) AND sidebar is visible
+                } else if sideBarService.isVisible && isHovered {
                     Task {
-                        await streamer.startStreaming(fps: isHovered ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
+                        await streamer.startStreaming(fps: AppConfig.focusedFPS)
                     }
                 }
             }

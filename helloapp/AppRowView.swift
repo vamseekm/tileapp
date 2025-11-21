@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct AppRowView: View {
     let app: RunningApp
@@ -12,7 +13,7 @@ struct AppRowView: View {
     
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            AppIconView(icon: app.icon)
+            AppIconView(icon: app.icon, app: app)
                 .padding(.leading, 0)
                 .padding(.top, 16)
             
@@ -51,18 +52,53 @@ struct AppRowView: View {
 
 struct AppIconView: View {
     let icon: NSImage?
+    let app: RunningApp? // Added app to access processIdentifier
     
     var body: some View {
-        if let icon = icon {
-            Image(nsImage: icon)
-            
-                .resizable()
-                .frame(width: 48, height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-        } else {
-            Image(systemName: "app.fill")
-                .frame(width: 48, height: 48)
-                .foregroundStyle(.gray)
+        Group {
+            if let icon = icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: 48, height: 48)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            } else {
+                Image(systemName: "app.fill")
+                    .frame(width: 48, height: 48)
+                    .foregroundStyle(.gray)
+            }
+        }
+        .contextMenu {
+            if let app = app,
+               let runningApp = NSRunningApplication(processIdentifier: app.processIdentifier) {
+                
+                Button {
+                    runningApp.activate(options: .activateAllWindows)
+                } label: {
+                    Label("Open", systemImage: "arrow.up.forward.app")
+                }
+                
+                Button {
+                    if runningApp.isHidden {
+                        runningApp.unhide()
+                    } else {
+                        runningApp.hide()
+                    }
+                } label: {
+                    if runningApp.isHidden {
+                        Label("Unhide", systemImage: "eye")
+                    } else {
+                        Label("Hide", systemImage: "eye.slash")
+                    }
+                }
+                
+                Divider()
+                
+                Button(role: .destructive) {
+                    runningApp.terminate()
+                } label: {
+                    Label("Quit", systemImage: "xmark.circle")
+                }
+            }
         }
     }
 }
@@ -74,18 +110,22 @@ struct ThumbnailGridView: View {
     @Binding var hoveredThumbnail: WindowThumbnail?
     
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(thumbnails) { thumbnail in
-                ThumbnailButton(
-                    thumbnail: thumbnail,
-                    onThumbnailClick: onThumbnailClick,
-                    hoveredWindowTitle: $hoveredWindowTitle,
-                    hoveredThumbnail: $hoveredThumbnail
-                )
-                    .transition(.opacity.combined(with: .scale))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(thumbnails) { thumbnail in
+                    ThumbnailButton(
+                        thumbnail: thumbnail,
+                        onThumbnailClick: onThumbnailClick,
+                        hoveredWindowTitle: $hoveredWindowTitle,
+                        hoveredThumbnail: $hoveredThumbnail
+                    )
+                        .transition(.opacity.combined(with: .scale))
+                }
             }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 6)
         }
-        .frame(height: 80)
+        .frame(height: 96)
     }
 }
 
@@ -97,16 +137,46 @@ struct ThumbnailButton: View {
     @State private var isPressed = false
     @State private var isHovered = false
     
+    private var screenFrame: CGRect {
+        NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
+    }
+    
     var body: some View {
         Button(action: {
             onThumbnailClick(thumbnail.id)
         }) {
-            LiveWindowPreview(
-                windowID: thumbnail.id,
-                initialImage: thumbnail.image,
-                isHovered: isHovered
-            )
-            .frame(height: 80)
+            // Container representing the screen
+            ZStack(alignment: .topLeading) {
+                // Screen Background
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(thumbnail.isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.2))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(thumbnail.isLight ? Color.white.opacity(0.2) : Color.black.opacity(0.2), lineWidth: 1)
+                    )
+                
+                // Window Preview positioned relatively
+                GeometryReader { geo in
+                    let scale = geo.size.width / screenFrame.width
+                    
+                    LiveWindowPreview(
+                        windowID: thumbnail.id,
+                        initialImage: thumbnail.image,
+                        isHovered: isHovered
+                    )
+                    .frame(
+                        width: thumbnail.windowFrame.width * scale,
+                        height: thumbnail.windowFrame.height * scale
+                    )
+                    .position(
+                        x: (thumbnail.windowFrame.minX * scale) + (thumbnail.windowFrame.width * scale / 2),
+                        y: (thumbnail.windowFrame.minY * scale) + (thumbnail.windowFrame.height * scale / 2)
+                    )
+                }
+            }
+            .aspectRatio(screenFrame.size, contentMode: .fit)
+            .frame(height: 80) // Fixed height for the thumbnail container
+            .background(Color.black.opacity(0.1))
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay {
                 ZStack(alignment: .bottomLeading) {
@@ -123,10 +193,10 @@ struct ThumbnailButton: View {
                         .background(Color.black.opacity(0.6))
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                         .padding(4)
-                        .opacity(0) // Hide title but keep layout if needed, or remove entirely if overlay is not needed
+                        .opacity(0) 
                 }
             }
-            .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.1 : 1.0))
+            .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.05 : 1.0))
             .animation(.easeInOut(duration: 0.1), value: isPressed)
             .animation(.easeInOut(duration: 0.2), value: isHovered)
         }

@@ -106,13 +106,61 @@ struct WindowCaptureService {
         // Stop the stream before returning
         try? await stream.stopCapture()
         
+        let isLight = calculateBrightness(for: image) > 0.5
+        
         return WindowThumbnail(
             id: window.windowID,
             image: image,
             windowTitle: windowTitle,
             windowFrame: windowFrame,
-            processID: processID
+            processID: processID,
+            isLight: isLight
         )
+    }
+    
+    private static func calculateBrightness(for image: NSImage) -> CGFloat {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return 0 }
+        
+        // Resize to small size for performance
+        let width = 50
+        let height = 50
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bytesPerPixel = 4
+        let bytesPerRow = bytesPerPixel * width
+        let bitsPerComponent = 8
+        
+        var rawData = [UInt8](repeating: 0, count: width * height * bytesPerPixel)
+        
+        guard let context = CGContext(
+            data: &rawData,
+            width: width,
+            height: height,
+            bitsPerComponent: bitsPerComponent,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        ) else { return 0 }
+        
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        
+        var totalBrightness: CGFloat = 0
+        var pixelCount = 0
+        
+        for y in 0..<height {
+            for x in 0..<width {
+                let byteIndex = (bytesPerRow * y) + (x * bytesPerPixel)
+                let r = CGFloat(rawData[byteIndex]) / 255.0
+                let g = CGFloat(rawData[byteIndex + 1]) / 255.0
+                let b = CGFloat(rawData[byteIndex + 2]) / 255.0
+                
+                // Luminance formula
+                let brightness = (0.299 * r) + (0.587 * g) + (0.114 * b)
+                totalBrightness += brightness
+                pixelCount += 1
+            }
+        }
+        
+        return pixelCount > 0 ? totalBrightness / CGFloat(pixelCount) : 0
     }
     
     private static func createStreamConfiguration(size: CGSize) -> SCStreamConfiguration {

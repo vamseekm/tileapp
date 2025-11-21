@@ -30,6 +30,7 @@ struct WindowThumbnail: Identifiable, Equatable {
     let windowTitle: String
     let windowFrame: CGRect
     let processID: pid_t
+    let isLight: Bool
     
     static func == (lhs: WindowThumbnail, rhs: WindowThumbnail) -> Bool {
         return lhs.id == rhs.id

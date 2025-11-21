@@ -12,6 +12,7 @@ class RunningAppsViewModel: ObservableObject {
     @Published var hoveredAppId: String? = nil
     @Published var hoveredThumbnail: WindowThumbnail? = nil
     
+    private var cancellables = Set<AnyCancellable>()
     private var monitorTask: Task<Void, Never>?
     
     private func recalculateMaxThumbnails() {
@@ -31,6 +32,8 @@ class RunningAppsViewModel: ObservableObject {
             await checkForUpdates()
         }
         
+        setupObservers()
+        
         // Start polling loop for app/window changes
         monitorTask = Task {
             while !Task.isCancelled {
@@ -44,8 +47,53 @@ class RunningAppsViewModel: ObservableObject {
     
     @MainActor
     func stopMonitoring() {
+        cancellables.removeAll()
         monitorTask?.cancel()
         monitorTask = nil
+    }
+    
+    private func setupObservers() {
+        let workspace = NSWorkspace.shared
+        let center = workspace.notificationCenter
+        
+        // App Launch
+        center.publisher(for: NSWorkspace.didLaunchApplicationNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let self = self,
+                      let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+                Task { await self.handleAppLaunch(app) }
+            }
+            .store(in: &cancellables)
+        
+        // App Terminate
+        center.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let self = self,
+                      let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+                self.handleAppTerminate(app)
+            }
+            .store(in: &cancellables)
+            
+        // App Hide/Unhide/Activate - trigger thumbnail refresh for that app
+        let refreshEvents = [
+            NSWorkspace.didHideApplicationNotification,
+            NSWorkspace.didUnhideApplicationNotification,
+            NSWorkspace.didActivateApplicationNotification,
+            NSWorkspace.didDeactivateApplicationNotification
+        ]
+        
+        for event in refreshEvents {
+            center.publisher(for: event)
+                .receive(on: RunLoop.main)
+                .sink { [weak self] notification in
+                    guard let self = self,
+                          let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+                    Task { await self.refreshThumbnails(for: app) }
+                }
+                .store(in: &cancellables)
+        }
     }
     
     @MainActor
@@ -56,7 +104,7 @@ class RunningAppsViewModel: ObservableObject {
             .filter { $0.activationPolicy == .regular }
             .filter { $0.bundleIdentifier != Bundle.main.bundleIdentifier }
         
-        // Get all windows once
+        // Get all windows once (Bulk Fetch)
         let processWindows = WindowDetectionService.getAllWindowIDsByProcessID()
         
         // 1. Handle Removals (Apps quit or lost all windows)
@@ -88,8 +136,6 @@ class RunningAppsViewModel: ObservableObject {
         }
         
         // 2. Handle Additions and Updates
-        // var initialBatchLoaded = false // Suppress warning
-        
         for app in currentRunningApps {
             let processID = app.processIdentifier
             guard let bundleID = app.bundleIdentifier else { continue }
@@ -127,13 +173,9 @@ class RunningAppsViewModel: ObservableObject {
                 runningApps.sort { $0.name < $1.name }
                 await fetchWindowThumbnailsAsync(for: newApp)
             }
-            
-            // initialBatchLoaded = true // Remove this assignment as well
         }
         
         if !isInitialLoadComplete {
-             // If we found apps, we wait for their thumbnails (loadingApps will be populated in fetchWindowThumbnailsAsync).
-             // If no apps found, we are done.
              if loadingApps.isEmpty {
                  isInitialLoadComplete = true
              }
@@ -141,9 +183,65 @@ class RunningAppsViewModel: ObservableObject {
     }
     
     @MainActor
-    private func updateWindowThumbnailsAsync(for app: RunningApp, newWindowIDs: [CGWindowID], forceRefresh: Bool = false) async {
-        // Don't set loading state for updates to avoid spinner
+    private func handleAppLaunch(_ app: NSRunningApplication) async {
+        // Used by notification observer
+        guard app.activationPolicy == .regular,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier,
+              let bundleID = app.bundleIdentifier else { return }
+              
+        if runningApps.contains(where: { $0.bundleIdentifier == bundleID }) {
+            await refreshThumbnails(for: app)
+            return
+        }
         
+        let newApp = RunningApp(
+            id: bundleID,
+            name: app.localizedName ?? "Unknown",
+            bundleIdentifier: bundleID,
+            icon: app.icon,
+            processIdentifier: app.processIdentifier
+        )
+        
+        let windowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
+        if !windowIDs.isEmpty {
+            runningApps.append(newApp)
+            runningApps.sort { $0.name < $1.name }
+            await fetchWindowThumbnailsAsync(for: newApp)
+        }
+    }
+    
+    @MainActor
+    private func handleAppTerminate(_ app: NSRunningApplication) {
+        guard let bundleID = app.bundleIdentifier else { return }
+        if let appToRemove = runningApps.first(where: { $0.bundleIdentifier == bundleID }) {
+            removeApp(id: appToRemove.id)
+        }
+    }
+    
+    @MainActor
+    private func removeApp(id: String) {
+        runningApps.removeAll { $0.id == id }
+        windowThumbnails.removeValue(forKey: id)
+        loadingApps.remove(id)
+        recalculateMaxThumbnails()
+    }
+    
+    @MainActor
+    private func refreshThumbnails(for app: NSRunningApplication) async {
+        guard let bundleID = app.bundleIdentifier,
+              let existingApp = runningApps.first(where: { $0.bundleIdentifier == bundleID }) else { return }
+              
+        let windowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
+        
+        if windowIDs.isEmpty {
+            await updateWindowThumbnailsAsync(for: existingApp, newWindowIDs: [])
+        } else {
+            await updateWindowThumbnailsAsync(for: existingApp, newWindowIDs: windowIDs)
+        }
+    }
+
+    @MainActor
+    private func updateWindowThumbnailsAsync(for app: RunningApp, newWindowIDs: [CGWindowID], forceRefresh: Bool = false) async {
         var currentThumbnails = windowThumbnails[app.id] ?? []
         let currentWindowIDs = Set(currentThumbnails.map { $0.id })
         let newWindowIDSet = Set(newWindowIDs)
@@ -163,18 +261,19 @@ class RunningAppsViewModel: ObservableObject {
         // 3. Capture new thumbnails one by one
         for windowID in addedWindowIDs {
              if let thumbnail = try? await WindowCaptureService.captureThumbnail(windowID: windowID, processID: app.processIdentifier) {
-                 // Append and update state immediately
                  if var currentList = self.windowThumbnails[app.id] {
-                     currentList.append(thumbnail)
-                     self.windowThumbnails[app.id] = currentList
-                     self.recalculateMaxThumbnails()
+                     // Check if we already have this window ID to prevent duplicates from race conditions
+                     if !currentList.contains(where: { $0.id == windowID }) {
+                         currentList.append(thumbnail)
+                         self.windowThumbnails[app.id] = currentList
+                         self.recalculateMaxThumbnails()
+                     }
                  }
              }
         }
         
         // 4. If forceRefresh is true, refresh existing thumbnails
         if forceRefresh {
-            // Refresh existing windows that weren't just added
             let existingWindowIDs = newWindowIDSet.intersection(currentWindowIDs)
             for windowID in existingWindowIDs {
                 if let thumbnail = try? await WindowCaptureService.captureThumbnail(windowID: windowID, processID: app.processIdentifier) {
@@ -237,9 +336,6 @@ class RunningAppsViewModel: ObservableObject {
                 // 3. Update other thumbnails without full rebuild (no spinner)
                 await updateWindowThumbnailsAsync(for: app, newWindowIDs: windowIDs)
             }
-            
-            // Scan for window changes and refresh thumbnails after focus
-            await checkForUpdates()
         }
     }
     
