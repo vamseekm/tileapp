@@ -167,7 +167,7 @@ struct WindowCaptureService {
         let config = SCStreamConfiguration()
         
         // Scale down for thumbnail
-        let targetHeight: CGFloat = 300
+        let targetHeight: CGFloat = 900
         let ratio = size.width / size.height
         let targetWidth = targetHeight * ratio
         

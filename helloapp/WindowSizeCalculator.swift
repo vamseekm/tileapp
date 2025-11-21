@@ -70,7 +70,7 @@ struct WindowSizeCalculator {
             CGFloat(spacingCount) * Constants.thumbnailSpacing
         let calculatedWidth = Constants.iconWidth + Constants.iconSpacing +
             thumbnailsTotalWidth + Constants.horizontalPadding
-        let maxAllowedWidth = screenFrame.width - Constants.screenMargin
+        let maxAllowedWidth = (screenFrame.width / 2) - Constants.screenMargin
         
         return max(Constants.minWidth, min(calculatedWidth, maxAllowedWidth))
     }
