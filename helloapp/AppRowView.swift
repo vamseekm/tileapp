@@ -12,10 +12,9 @@ struct AppRowView: View {
     @State private var isHovered: Bool = false
     
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .center, spacing: 8) {
             AppIconView(icon: app.icon, app: app)
                 .padding(.leading, 0)
-                .padding(.top, 16)
             
             VStack(alignment: .leading, spacing: 8) {
                 Group {
@@ -41,7 +40,7 @@ struct AppRowView: View {
                 }
             }
         }
-        .padding(4)
+        // Removed .padding(4) to reduce vertical gap
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .onHover { hovering in
@@ -125,7 +124,7 @@ struct ThumbnailGridView: View {
             .padding(.vertical, 6)
             .padding(.horizontal, 6)
         }
-        .frame(height: 96)
+        .frame(height: 92)
     }
 }
 

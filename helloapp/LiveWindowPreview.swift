@@ -127,6 +127,8 @@ struct LiveWindowPreview: View {
         Image(nsImage: streamer.currentFrame ?? initialImage)
             .resizable()
             .aspectRatio(contentMode: .fit)
+            // Live streaming disabled per user request to avoid screen sharing icon
+            /*
             .task {
                 if sideBarService.isVisible && isHovered {
                     await streamer.startStreaming(fps: AppConfig.focusedFPS)
@@ -159,6 +161,7 @@ struct LiveWindowPreview: View {
                     }
                 }
             }
+            */
             .onDisappear {
                 streamer.stopStreaming()
             }

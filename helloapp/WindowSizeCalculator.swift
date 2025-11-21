@@ -14,9 +14,9 @@ struct WindowSizeCalculator {
         static let thumbnailSpacing: CGFloat = 12 // Updated to match AppRowView
         static let horizontalPadding: CGFloat = 44  // Padding for row scaling (16*2 outer + 12 inner)
         static let minWidth: CGFloat = 300
-        static let rowHeight: CGFloat = 100 // 96px content + 4px padding
+        static let rowHeight: CGFloat = 92 // 80px content + 12px padding (6 top + 6 bottom)
         static let rowLabelHeight: CGFloat = 16 // Extra height for the label above the row
-        static let rowSpacing: CGFloat = 0 // Reduced from 4 to 0 to remove gap
+        static let rowSpacing: CGFloat = 0 // 0px spacing + 12px padding = 12px visual gap
         static let footerHeight: CGFloat = 44 // Height for quit button area
         static let titleHeaderHeight: CGFloat = 28 // Height for hover title header (24px height + 4px padding)
         static let minHeight: CGFloat = 200
