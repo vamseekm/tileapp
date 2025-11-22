@@ -127,41 +127,6 @@ struct LiveWindowPreview: View {
         Image(nsImage: streamer.currentFrame ?? initialImage)
             .resizable()
             .aspectRatio(contentMode: .fit)
-            // Live streaming disabled per user request to avoid screen sharing icon
-            /*
-            .task {
-                if sideBarService.isVisible && isHovered {
-                    await streamer.startStreaming(fps: AppConfig.focusedFPS)
-                }
-            }
-            .onChange(of: isHovered) { _, isHovered in
-                if isHovered && sideBarService.isVisible {
-                    Task {
-                        await streamer.startStreaming(fps: AppConfig.focusedFPS)
-                    }
-                } else {
-                    streamer.stopStreaming()
-                }
-            }
-            .onChange(of: sideBarService.isVisible) { _, isVisible in
-                if isVisible && isHovered {
-                    Task {
-                        await streamer.startStreaming(fps: AppConfig.focusedFPS)
-                    }
-                } else {
-                    streamer.stopStreaming()
-                }
-            }
-            .onChange(of: scenePhase) { _, newPhase in
-                if newPhase == .background {
-                    streamer.stopStreaming()
-                } else if sideBarService.isVisible && isHovered {
-                    Task {
-                        await streamer.startStreaming(fps: AppConfig.focusedFPS)
-                    }
-                }
-            }
-            */
             .onDisappear {
                 streamer.stopStreaming()
             }

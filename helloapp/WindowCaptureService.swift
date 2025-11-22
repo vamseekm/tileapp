@@ -11,6 +11,7 @@ import CoreMedia
 import CoreVideo
 import CoreImage
 
+// Helper classes for SCStream fallback (macOS < 14)
 class WindowCaptureOutput: NSObject, SCStreamOutput {
     var lastFrame: NSImage?
     private static let context = CIContext()
@@ -26,6 +27,12 @@ class WindowCaptureOutput: NSObject, SCStreamOutput {
     }
 }
 
+class WindowCaptureDelegate: NSObject, SCStreamDelegate {
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        print("WindowCaptureDelegate: Stream stopped with error: \(error.localizedDescription)")
+    }
+}
+
 struct WindowCaptureService {
     /// Captures thumbnails for all windows of an app
     static func captureThumbnails(
@@ -35,7 +42,6 @@ struct WindowCaptureService {
             false,
             onScreenWindowsOnly: true
         )
-        
         let appWindows = availableContent.windows.filter { window in
             window.owningApplication?.processID == app.processIdentifier
         }
@@ -82,40 +88,68 @@ struct WindowCaptureService {
         window: SCWindow,
         processID: pid_t
     ) async throws -> WindowThumbnail? {
-        let size = window.frame.size
         let windowTitle = window.title ?? "Untitled Window"
         let windowFrame = window.frame
         
-        let filter = SCContentFilter(desktopIndependentWindow: window)
-        let config = createStreamConfiguration(size: size)
+        var image: NSImage?
         
-        let stream = SCStream(filter: filter, configuration: config, delegate: nil)
-        let output = WindowCaptureOutput()
-        
-        try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: nil)
-        try await stream.startCapture()
-        
-        // Wait for frame capture
-        try await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
-        
-        guard let image = output.lastFrame else {
-            try? await stream.stopCapture()
-            return nil
+        if #available(macOS 14.0, *) {
+            // Use SCScreenshotManager for macOS 14+
+            let filter = SCContentFilter(desktopIndependentWindow: window)
+            let config = SCStreamConfiguration()
+            config.width = Int(windowFrame.width)
+            config.height = Int(windowFrame.height)
+            config.showsCursor = false
+            config.pixelFormat = kCVPixelFormatType_32BGRA
+            config.colorSpaceName = CGColorSpace.sRGB
+            
+            do {
+                let cgImage = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+                image = NSImage(cgImage: cgImage, size: windowFrame.size)
+            } catch {
+                print("WindowCaptureService: SCScreenshotManager failed: \(error.localizedDescription)")
+            }
         }
         
-        // Stop the stream before returning
-        try? await stream.stopCapture()
+        // Fallback to SCStream for older macOS or if SCScreenshotManager failed
+        if image == nil {
+            image = try await captureWithStream(window: window)
+        }
         
-        let isLight = calculateBrightness(for: image) > 0.5
+        guard let finalImage = image else { return nil }
+        
+        let isLight = calculateBrightness(for: finalImage) > 0.5
         
         return WindowThumbnail(
             id: window.windowID,
-            image: image,
+            image: finalImage,
             windowTitle: windowTitle,
             windowFrame: windowFrame,
             processID: processID,
             isLight: isLight
         )
+    }
+    
+    private static func captureWithStream(window: SCWindow) async throws -> NSImage? {
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let config = createStreamConfiguration(size: window.frame.size)
+        
+        let stream = SCStream(filter: filter, configuration: config, delegate: WindowCaptureDelegate())
+        let output = WindowCaptureOutput()
+        
+        // Use a dedicated serial queue for frame processing
+        let queue = DispatchQueue(label: "com.helloapp.windowcapture", qos: .userInteractive)
+        
+        try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: queue)
+        try await stream.startCapture()
+        
+        // Wait for frame capture
+        try await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+        
+        let capturedImage = output.lastFrame
+        
+        try? await stream.stopCapture()
+        return capturedImage
     }
     
     private static func calculateBrightness(for image: NSImage) -> CGFloat {
@@ -181,4 +215,3 @@ struct WindowCaptureService {
         return config
     }
 }
-

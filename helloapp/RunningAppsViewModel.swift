@@ -10,6 +10,7 @@ class RunningAppsViewModel: ObservableObject {
     @Published var isInitialLoadComplete: Bool = false
     @Published var hoveredWindowTitle: String? = nil
     @Published var hoveredAppId: String? = nil
+
     @Published var hoveredThumbnail: WindowThumbnail? = nil
     
     private var cancellables = Set<AnyCancellable>()
@@ -370,6 +371,8 @@ class RunningAppsViewModel: ObservableObject {
             }
         }
     }
+    
+
     
     private func findThumbnail(windowID: CGWindowID) -> WindowThumbnail? {
         for (_, thumbnails) in windowThumbnails {

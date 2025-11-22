@@ -43,6 +43,8 @@ struct WindowFocusService {
         await focusWindowElement(window)
     }
     
+
+    
     private static func activateApp(_ app: NSRunningApplication) async -> Bool {
         print("WindowFocusService: Activating app \(app.localizedName ?? "")")
         
