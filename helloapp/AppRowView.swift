@@ -36,15 +36,20 @@ struct AppRowView: View {
                         Text("No windows")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .frame(height: 80)
+                            .frame(height: 92)
                             .transition(.opacity)
                     }
                 }
             }
         }
-        // Removed .padding(4) to reduce vertical gap
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.white.opacity(isHovered ? 0.05 : 0))
+                .animation(.easeInOut(duration: 0.2), value: isHovered)
+        )
         .onHover { hovering in
             isHovered = hovering
         }
@@ -54,6 +59,7 @@ struct AppRowView: View {
 struct AppIconView: View {
     let icon: NSImage?
     let app: RunningApp? // Added app to access processIdentifier
+    @State private var isHovered = false
     
     var body: some View {
         Group {
@@ -67,6 +73,11 @@ struct AppIconView: View {
                     .frame(width: 48, height: 48)
                     .foregroundStyle(.gray)
             }
+        }
+        .scaleEffect(isHovered ? 1.05 : 1.0)
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isHovered)
+        .onHover { hovering in
+            isHovered = hovering
         }
         .contextMenu {
             if let app = app,
@@ -220,12 +231,12 @@ struct ThumbnailButton: View {
                         isCloseHovered = hovering
                     }
                     .scaleEffect(isCloseHovered ? 1.1 : 1.0)
-                    .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isCloseHovered)
+                    .transition(.scale.animation(.spring(response: 0.3, dampingFraction: 0.7)))
                 }
             }
             .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.05 : 1.0))
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isHovered)
             .animation(.easeInOut(duration: 0.1), value: isPressed)
-            .animation(.easeInOut(duration: 0.2), value: isHovered)
         }
         .buttonStyle(ScaleButtonStyle(isPressed: $isPressed))
         .zIndex(isHovered ? 1 : 0)

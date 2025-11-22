@@ -51,7 +51,7 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
                 .padding(.top, 16)
-                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: viewModel.runningApps)
+                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.runningApps)
             }
         }
         .ignoresSafeArea()
