@@ -372,6 +372,30 @@ class RunningAppsViewModel: ObservableObject {
         }
     }
     
+    func closeWindow(windowID: CGWindowID) {
+        print("Closing window - Window ID: \(windowID)")
+        guard let thumbnail = findThumbnail(windowID: windowID) else { return }
+        
+        // Optimistic UI update: Remove immediately
+        if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
+            if var currentList = windowThumbnails[app.id] {
+                currentList.removeAll { $0.id == windowID }
+                windowThumbnails[app.id] = currentList
+                recalculateMaxThumbnails()
+            }
+        }
+        
+        Task {
+            await WindowFocusService.closeWindow(windowID: windowID, thumbnail: thumbnail)
+            
+            // Verify removal after a short delay
+            try? await Task.sleep(nanoseconds: 500_000_000) // 0.5s
+            if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
+                await refreshThumbnails(for: NSRunningApplication(processIdentifier: app.processIdentifier)!)
+            }
+        }
+    }
+    
 
     
     private func findThumbnail(windowID: CGWindowID) -> WindowThumbnail? {

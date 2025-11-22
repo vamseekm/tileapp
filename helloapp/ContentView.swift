@@ -28,8 +28,10 @@ struct ContentView: View {
                             isLoading: viewModel.loadingApps.contains(app.id),
                             thumbnails: viewModel.windowThumbnails[app.id],
                             onThumbnailClick: { windowID in
-                                print("Thumbnail clicked - Window ID: \(windowID)")
                                 viewModel.focusWindow(windowID: windowID)
+                            },
+                            onCloseWindow: { windowID in
+                                viewModel.closeWindow(windowID: windowID)
                             },
                             hoveredWindowTitle: $viewModel.hoveredWindowTitle,
                             hoveredThumbnail: $viewModel.hoveredThumbnail

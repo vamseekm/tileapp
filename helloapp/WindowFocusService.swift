@@ -217,4 +217,27 @@ struct WindowFocusService {
                 print("  - Window doesn't accept focus")
             }
     }
+
+    static func closeWindow(windowID: CGWindowID, thumbnail: WindowThumbnail) async {
+        print("WindowFocusService: Closing window ID: \(windowID)")
+        
+        // 1. Find the window
+        guard let window = await findWindowWithRetries(windowID: windowID, processID: thumbnail.processID, thumbnail: thumbnail) else {
+            print("WindowFocusService: Could not find window to close")
+            return
+        }
+        
+        // 2. Get Close Button
+        var closeButtonRef: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &closeButtonRef)
+        
+        guard result == .success, let closeButton = closeButtonRef else {
+            print("WindowFocusService: Could not find close button (Error: \(result.rawValue))")
+            return
+        }
+        
+        // 3. Press Close Button
+        let pressResult = AXUIElementPerformAction(closeButton as! AXUIElement, kAXPressAction as CFString)
+        print("WindowFocusService: Close button press result: \(pressResult.rawValue)")
+    }
 }

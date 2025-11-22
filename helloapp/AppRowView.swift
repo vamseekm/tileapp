@@ -6,6 +6,7 @@ struct AppRowView: View {
     let isLoading: Bool
     let thumbnails: [WindowThumbnail]?
     let onThumbnailClick: (CGWindowID) -> Void
+    let onCloseWindow: (CGWindowID) -> Void // Added closure
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
     @State private var localHoveredTitle: String?
@@ -26,6 +27,7 @@ struct AppRowView: View {
                         ThumbnailGridView(
                             thumbnails: thumbnails,
                             onThumbnailClick: onThumbnailClick,
+                            onCloseWindow: onCloseWindow, // Pass it down
                             hoveredWindowTitle: $localHoveredTitle,
                             hoveredThumbnail: $hoveredThumbnail
                         )
@@ -105,6 +107,7 @@ struct AppIconView: View {
 struct ThumbnailGridView: View {
     let thumbnails: [WindowThumbnail]
     let onThumbnailClick: (CGWindowID) -> Void
+    let onCloseWindow: (CGWindowID) -> Void // Added closure
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
     
@@ -115,6 +118,7 @@ struct ThumbnailGridView: View {
                     ThumbnailButton(
                         thumbnail: thumbnail,
                         onThumbnailClick: onThumbnailClick,
+                        onCloseWindow: onCloseWindow, // Pass it down
                         hoveredWindowTitle: $hoveredWindowTitle,
                         hoveredThumbnail: $hoveredThumbnail
                     )
@@ -131,10 +135,12 @@ struct ThumbnailGridView: View {
 struct ThumbnailButton: View {
     let thumbnail: WindowThumbnail
     let onThumbnailClick: (CGWindowID) -> Void
+    let onCloseWindow: (CGWindowID) -> Void // Added closure
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
     @State private var isPressed = false
     @State private var isHovered = false
+    @State private var isCloseHovered = false // State for close button hover
     
     private var screenFrame: CGRect {
         NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
@@ -193,6 +199,28 @@ struct ThumbnailButton: View {
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                         .padding(4)
                         .opacity(0) 
+                }
+            }
+            // Close Button Overlay
+            .overlay(alignment: .topLeading) {
+                if isHovered {
+                    Button(action: {
+                        onCloseWindow(thumbnail.id)
+                    }) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 16, height: 16)
+                            .background(Color.red.opacity(0.8))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(2)
+                    .onHover { hovering in
+                        isCloseHovered = hovering
+                    }
+                    .scaleEffect(isCloseHovered ? 1.1 : 1.0)
+                    .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isCloseHovered)
                 }
             }
             .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.05 : 1.0))
