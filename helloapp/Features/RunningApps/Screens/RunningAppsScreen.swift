@@ -4,7 +4,7 @@ import Combine
 
 struct RunningAppsScreen: View {
     @StateObject private var viewModel = RunningAppsViewModel()
-    @StateObject private var sideBarService = SideBarService()
+    @EnvironmentObject var sideBarService: SideBarService
     @StateObject private var previewOverlay = PreviewOverlayWindow()
     @StateObject private var blurWindow = BackgroundBlurWindow()
     @State private var windowSizeUpdateTask: DispatchWorkItem?
@@ -41,10 +41,10 @@ struct RunningAppsScreen: View {
                             }
                         }
                         .allowsHitTesting(isInteractionEnabled)
-                        .transition(.opacity.combined(with: .move(edge: .leading)))
+                        .transition(.opacity.combined(with: .move(edge: sideBarService.position == .right ? .trailing : .leading)))
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: sideBarService.position == .right ? .trailing : .leading)
                 .padding(.vertical, 8)
                 .padding(.top, 16)
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.runningApps)
@@ -106,6 +106,9 @@ struct RunningAppsScreen: View {
                 blurWindow.show()
             }
         }
+        .onChange(of: sideBarService.position) { _, _ in
+            updateWindowSize()
+        }
         .onChange(of: viewModel.hoveredThumbnail) { _, thumbnail in
             previewOverlay.update(with: thumbnail, anchorWindow: hostWindow)
         }
@@ -119,16 +122,25 @@ struct RunningAppsScreen: View {
         guard let window = hostWindow,
               let screen = NSScreen.main else { return }
         
+        let isRightAligned = sideBarService.position == .right
+        
         let size = WindowSizeCalculator.calculateSize(
             appCount: viewModel.runningApps.count,
             maxThumbnailCount: viewModel.maxThumbnailCount,
             screenFrame: screen.visibleFrame,
-            hasHoveredApp: viewModel.hoveredAppId != nil
+            hasHoveredApp: viewModel.hoveredAppId != nil,
+            isRightAligned: isRightAligned
         )
         
         let visibleX = size.position.x
-        // Hide to the left of the screen
-        let hiddenX = screen.frame.minX - size.width
+        // Calculate hiddenX based on alignment
+        let hiddenX: CGFloat
+        if isRightAligned {
+             hiddenX = screen.frame.maxX
+        } else {
+             hiddenX = screen.frame.minX - size.width
+        }
+        
         let targetX = sideBarService.isVisible ? visibleX : hiddenX
         
         let targetFrame = NSRect(x: targetX, y: size.position.y, width: size.width, height: size.height)
@@ -179,4 +191,5 @@ struct RunningAppsScreen: View {
 
 #Preview {
     RunningAppsScreen()
+        .environmentObject(SideBarService())
 }

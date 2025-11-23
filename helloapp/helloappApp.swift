@@ -4,6 +4,7 @@ import AppKit
 @main
 struct helloappApp: App {
     @StateObject private var permissionsService = PermissionsService.shared
+    @StateObject private var sideBarService = SideBarService()
     
     init() {
         // Terminate other instances of the app
@@ -25,6 +26,7 @@ struct helloappApp: App {
                 // RootView creates its own Coordinator which observes PermissionsService.
                 // But we can also pass permissionsService if needed by legacy views.
                 .environmentObject(permissionsService)
+                .environmentObject(sideBarService)
         }
         // We handle window styling manually to switch between modes
         .windowStyle(.hiddenTitleBar) 
@@ -41,14 +43,20 @@ struct helloappApp: App {
         
         MenuBarExtra("HelloApp", systemImage: "square.stack.3d.up") {
             MenuBarContent()
+                .environmentObject(sideBarService)
         }
     }
 }
 
 struct MenuBarContent: View {
     @Environment(\.openWindow) var openWindow
+    @EnvironmentObject var sideBarService: SideBarService
     
     var body: some View {
+        Button(sideBarService.position == .left ? "Move to right" : "Move to left") {
+            sideBarService.position = sideBarService.position == .left ? .right : .left
+        }
+        
         Button("Settings...") {
             openWindow(id: "settings")
             NSRunningApplication.current.activate(options: .activateAllWindows)

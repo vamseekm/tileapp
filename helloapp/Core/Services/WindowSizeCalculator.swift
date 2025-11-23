@@ -35,7 +35,8 @@ struct WindowSizeCalculator {
         appCount: Int,
         maxThumbnailCount: Int,
         screenFrame: CGRect,
-        hasHoveredApp: Bool = false
+        hasHoveredApp: Bool = false,
+        isRightAligned: Bool = false
     ) -> WindowSize {
         let width = calculateWidth(
             maxThumbnailCount: maxThumbnailCount,
@@ -50,7 +51,9 @@ struct WindowSizeCalculator {
         
         let position = calculatePosition(
             height: height,
-            screenFrame: screenFrame
+            width: width,
+            screenFrame: screenFrame,
+            isRightAligned: isRightAligned
         )
         
         return WindowSize(width: width, height: height, position: position)
@@ -94,13 +97,17 @@ struct WindowSizeCalculator {
     
     private static func calculatePosition(
         height: CGFloat,
-        screenFrame: CGRect
+        width: CGFloat,
+        screenFrame: CGRect,
+        isRightAligned: Bool
     ) -> CGPoint {
         let centerY = screenFrame.midY
         let newY = centerY - (height / 2)
         let clampedY = max(screenFrame.minY, min(newY, screenFrame.maxY - height))
         
-        return CGPoint(x: screenFrame.minX, y: clampedY)
+        let x = isRightAligned ? screenFrame.maxX - width : screenFrame.minX
+        
+        return CGPoint(x: x, y: clampedY)
     }
 }
 

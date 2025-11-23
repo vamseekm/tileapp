@@ -28,5 +28,6 @@ struct RootView: View {
 
 #Preview {
     RootView()
+        .environmentObject(SideBarService())
 }
 

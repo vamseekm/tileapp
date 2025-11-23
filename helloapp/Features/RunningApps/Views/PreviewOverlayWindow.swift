@@ -40,12 +40,22 @@ class PreviewOverlayWindow: ObservableObject {
         // Calculate Layout
         let screenFrame = screen.visibleFrame
         
-        // Calculate available space to the right of the sidebar
-        let startX = anchorWindow.frame.maxX
-        let availableWidth = screenFrame.maxX - startX
+        // Calculate available space
+        let isLeftSidebar = anchorWindow.frame.midX < screenFrame.midX
         let availableHeight = screenFrame.height
         
-        let availableRect = NSRect(x: startX, y: screenFrame.minY, width: availableWidth, height: availableHeight)
+        let availableRect: NSRect
+        let availableWidth: CGFloat
+        
+        if isLeftSidebar {
+            let startX = anchorWindow.frame.maxX
+            availableWidth = screenFrame.maxX - startX
+            availableRect = NSRect(x: startX, y: screenFrame.minY, width: availableWidth, height: availableHeight)
+        } else {
+            let endX = anchorWindow.frame.minX
+            availableWidth = endX - screenFrame.minX
+            availableRect = NSRect(x: screenFrame.minX, y: screenFrame.minY, width: availableWidth, height: availableHeight)
+        }
         
         // Target Area logic: Try to occupy ~60% of the available area
         let aspectRatio = thumbnail.windowFrame.width / thumbnail.windowFrame.height
@@ -96,7 +106,7 @@ class PreviewOverlayWindow: ObservableObject {
         // Immediately stop rendering content to ensure stream is cut
         // We replace the content view with an empty view to force SwiftUI to tear down LiveWindowPreview
         // and trigger its onDisappear
-        if let hostingView = window.contentView as? NSHostingView<PreviewContent> {
+        if window.contentView is NSHostingView<PreviewContent> {
              // This is a bit of a hack: by clearing the root view or setting it to something else, 
              // we ensure the old LiveWindowPreview is destroyed. 
              // However, NSHostingView.rootView is not optional.

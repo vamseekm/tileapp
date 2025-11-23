@@ -10,6 +10,8 @@ struct AppRowView: View {
     let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
+    @EnvironmentObject var sideBarService: SideBarService
+    
     @State private var localHoveredTitle: String?
     @State private var isHovered: Bool = false
     
@@ -31,44 +33,58 @@ struct AppRowView: View {
     
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            AppIconView(icon: app.icon, app: app)
-                .padding(.leading, 0)
-            
-            VStack(alignment: .leading, spacing: 8) {
-                Group {
-                    switch currentState {
-                    case .loading:
-                        ProgressView()
-                            .frame(width: 100, height: 60)
-                            .transition(.opacity)
-                            
-                    case .content(let thumbs):
-                        ThumbnailGridView(
-                            thumbnails: thumbs,
-                            onThumbnailClick: onThumbnailClick,
-                            onCloseWindow: onCloseWindow,
-                            onTileWindow: onTileWindow,
-                            hoveredWindowTitle: $localHoveredTitle,
-                            hoveredThumbnail: $hoveredThumbnail
-                        )
-                        .transition(.opacity)
-                        
-                    case .empty:
-                        Text("No windows")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(height: 92)
-                            .transition(.opacity)
-                    }
-                }
+            if sideBarService.position == .left {
+                // Standard Layout: Icon Left, Content Right
+                iconView
+                contentView
+            } else {
+                // Right Layout: Content Left, Icon Right
+                contentView
+                iconView
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: sideBarService.position == .right ? .trailing : .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .rowBackground(isHovered: isHovered)
         .onHover { hovering in
             isHovered = hovering
+        }
+    }
+    
+    private var iconView: some View {
+        AppIconView(icon: app.icon, app: app)
+            .padding(sideBarService.position == .left ? .leading : .trailing, 0)
+    }
+    
+    private var contentView: some View {
+        VStack(alignment: sideBarService.position == .right ? .trailing : .leading, spacing: 8) {
+            Group {
+                switch currentState {
+                case .loading:
+                    ProgressView()
+                        .frame(width: 100, height: 60)
+                        .transition(.opacity)
+                        
+                case .content(let thumbs):
+                    ThumbnailGridView(
+                        thumbnails: thumbs,
+                        onThumbnailClick: onThumbnailClick,
+                        onCloseWindow: onCloseWindow,
+                        onTileWindow: onTileWindow,
+                        hoveredWindowTitle: $localHoveredTitle,
+                        hoveredThumbnail: $hoveredThumbnail
+                    )
+                    .transition(.opacity)
+                    
+                case .empty:
+                    Text("No windows")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(height: 92)
+                        .transition(.opacity)
+                }
+            }
         }
     }
 }

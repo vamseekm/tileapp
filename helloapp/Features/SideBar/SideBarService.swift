@@ -16,10 +16,26 @@ class SideBarService: ObservableObject {
     private var isIntroAnimationActive = false
     
     // Config
+    enum SideBarPosition: String, CaseIterable, Identifiable {
+        case left = "Left"
+        case right = "Right"
+        
+        var id: String { rawValue }
+    }
+    
+    @Published var position: SideBarPosition = .left {
+        didSet {
+            UserDefaults.standard.set(position.rawValue, forKey: "SideBarPosition")
+        }
+    }
     private let edgeThreshold: CGFloat = 5.0
     var windowFrame: NSRect = .zero
     
     init() {
+        if let savedPosition = UserDefaults.standard.string(forKey: "SideBarPosition"),
+           let loadedPosition = SideBarPosition(rawValue: savedPosition) {
+            self.position = loadedPosition
+        }
         // Monitoring will be started after intro animation
     }
     
@@ -66,10 +82,14 @@ class SideBarService: ObservableObject {
         // For simplicity, let's find the screen that contains the mouse or default to main
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) }) ?? NSScreen.main else { return }
         
-        // Check if mouse is on the left edge of THIS screen
-        let isAtEdge = mouseLocation.x <= screen.frame.minX + edgeThreshold &&
-                       mouseLocation.y >= screen.frame.minY &&
-                       mouseLocation.y <= screen.frame.maxY
+        // Check if mouse is at the correct edge of THIS screen
+        let isAtEdge: Bool
+        switch position {
+        case .left:
+            isAtEdge = mouseLocation.x <= screen.frame.minX + edgeThreshold
+        case .right:
+            isAtEdge = mouseLocation.x >= screen.frame.maxX - edgeThreshold
+        }
         
         // Check if mouse is inside the window
         // We add a buffer to keep it open if the user is just slightly outside
@@ -86,7 +106,14 @@ class SideBarService: ObservableObject {
                     // Re-check
                     let currentMouse = NSEvent.mouseLocation
                     let currentIsInWindow = NSMouseInRect(currentMouse, self.windowFrame.insetBy(dx: -10, dy: -10), false)
-                    let currentIsAtEdge = currentMouse.x <= screen.frame.minX + self.edgeThreshold
+                    
+                    let currentIsAtEdge: Bool
+                    switch self.position {
+                    case .left:
+                        currentIsAtEdge = currentMouse.x <= screen.frame.minX + self.edgeThreshold
+                    case .right:
+                        currentIsAtEdge = currentMouse.x >= screen.frame.maxX - self.edgeThreshold
+                    }
                     
                     if !currentIsInWindow && !currentIsAtEdge {
                          DispatchQueue.main.async {

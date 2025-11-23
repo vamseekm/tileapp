@@ -7,24 +7,28 @@ struct ThumbnailGridView: View {
     let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
+    @EnvironmentObject var sideBarService: SideBarService
     
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(thumbnails) { thumbnail in
-                    ThumbnailButton(
-                        thumbnail: thumbnail,
-                        onThumbnailClick: onThumbnailClick,
-                        onCloseWindow: onCloseWindow,
-                        onTileWindow: onTileWindow,
-                        hoveredWindowTitle: $hoveredWindowTitle,
-                        hoveredThumbnail: $hoveredThumbnail
-                    )
+        GeometryReader { geometry in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(thumbnails) { thumbnail in
+                        ThumbnailButton(
+                            thumbnail: thumbnail,
+                            onThumbnailClick: onThumbnailClick,
+                            onCloseWindow: onCloseWindow,
+                            onTileWindow: onTileWindow,
+                            hoveredWindowTitle: $hoveredWindowTitle,
+                            hoveredThumbnail: $hoveredThumbnail
+                        )
                         .transition(.opacity.combined(with: .scale))
+                    }
                 }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 6)
+                .frame(minWidth: geometry.size.width, alignment: sideBarService.position == .right ? .trailing : .leading)
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 6)
         }
         .frame(height: 92)
     }
