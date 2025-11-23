@@ -14,6 +14,7 @@ struct RunningApp: Identifiable, Hashable, Equatable {
     let bundleIdentifier: String
     let icon: NSImage?
     let processIdentifier: pid_t
+    var lastAccessed: Date = Date()
     
     static func == (lhs: RunningApp, rhs: RunningApp) -> Bool {
         return lhs.id == rhs.id
@@ -31,6 +32,7 @@ struct WindowThumbnail: Identifiable, Equatable {
     let windowFrame: CGRect
     let processID: pid_t
     let isLight: Bool
+    var lastAccessed: Date = Date()
     
     static func == (lhs: WindowThumbnail, rhs: WindowThumbnail) -> Bool {
         return lhs.id == rhs.id

@@ -47,23 +47,30 @@ struct WindowDetectionService {
         return windowIDs
     }
     
-    /// Gets a map of Process ID to list of sorted valid window IDs
-    static func getAllWindowIDsByProcessID() -> [pid_t: [CGWindowID]] {
+    /// Gets a map of Process ID to list of sorted valid window IDs, and a list of PIDs in Z-order
+    static func getAllWindowIDsByProcessID() -> (map: [pid_t: [CGWindowID]], zOrderedPIDs: [pid_t]) {
         guard let windowList = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
-            return [:]
+            return ([:], [])
         }
         
         var processWindows: [pid_t: [CGWindowID]] = [:]
+        var zOrderedPIDs: [pid_t] = []
+        var seenPIDs: Set<pid_t> = []
         
         for windowInfo in windowList {
             if let ownerPID = windowInfo[kCGWindowOwnerPID as String] as? pid_t,
                isValidWindow(windowInfo),
                let windowID = windowInfo[kCGWindowNumber as String] as? CGWindowID {
                 processWindows[ownerPID, default: []].append(windowID)
+                
+                if !seenPIDs.contains(ownerPID) {
+                    zOrderedPIDs.append(ownerPID)
+                    seenPIDs.insert(ownerPID)
+                }
             }
         }
         
-        return processWindows
+        return (processWindows, zOrderedPIDs)
     }
     
     private static func isValidWindow(_ windowInfo: [String: Any]) -> Bool {

@@ -95,6 +95,25 @@ class RunningAppsViewModel: ObservableObject {
                 }
                 .store(in: &cancellables)
         }
+
+        
+        // App Activate - Update sort order
+        center.publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let self = self,
+                      let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      let bundleID = app.bundleIdentifier else { return }
+                
+                Task {
+                    // Get frontmost window to update its timestamp too
+                    let windowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
+                    let frontWindowID = windowIDs.first
+                    
+                    self.updateAccessTime(for: bundleID, windowID: frontWindowID)
+                }
+            }
+            .store(in: &cancellables)
     }
     
     @MainActor
@@ -106,7 +125,9 @@ class RunningAppsViewModel: ObservableObject {
             .filter { $0.bundleIdentifier != Bundle.main.bundleIdentifier }
         
         // Get all windows once (Bulk Fetch)
-        let processWindows = WindowDetectionService.getAllWindowIDsByProcessID()
+        let (processWindows, zOrderedPIDs) = WindowDetectionService.getAllWindowIDsByProcessID()
+        
+        let baseTime = Date()
         
         // 1. Handle Removals (Apps quit or lost all windows)
         var appsToRemove: Set<String> = []
@@ -172,7 +193,16 @@ class RunningAppsViewModel: ObservableObject {
                 )
                 
                 runningApps.append(newApp)
-                runningApps.sort { $0.name < $1.name }
+                
+                // Set initial lastAccessed based on Z-order
+                if let rank = zOrderedPIDs.firstIndex(of: processID) {
+                    // Higher rank (lower index) = more recent
+                    // We subtract rank seconds from baseTime
+                    let timeOffset = TimeInterval(rank)
+                    runningApps[runningApps.count - 1].lastAccessed = baseTime.addingTimeInterval(-timeOffset)
+                }
+                
+                runningApps.sort { $0.lastAccessed > $1.lastAccessed }
                 
                 // Check cache first
                 if let cachedThumbnails = await ThumbnailCacheService.shared.getThumbnails(for: newApp.id) {
@@ -218,7 +248,7 @@ class RunningAppsViewModel: ObservableObject {
         let windowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
         if !windowIDs.isEmpty {
             runningApps.append(newApp)
-            runningApps.sort { $0.name < $1.name }
+            runningApps.sort { $0.lastAccessed > $1.lastAccessed }
             
             // Check cache first
             if let cachedThumbnails = await ThumbnailCacheService.shared.getThumbnails(for: newApp.id) {
@@ -292,6 +322,21 @@ class RunningAppsViewModel: ObservableObject {
                      // Check if we already have this window ID to prevent duplicates from race conditions
                       if !currentList.contains(where: { $0.id == windowID }) {
                           currentList.append(thumbnail)
+                          
+                          // Re-sort entire list based on current Z-order
+                          // We use the newWindowIDs list which is sorted by Z-order (passed from checkForUpdates or refreshThumbnails)
+                          currentList.sort { (t1, t2) -> Bool in
+                              let idx1 = newWindowIDs.firstIndex(of: t1.id) ?? Int.max
+                              let idx2 = newWindowIDs.firstIndex(of: t2.id) ?? Int.max
+                              return idx1 < idx2
+                          }
+                          
+                          // Re-assign timestamps to match new order
+                          let appLastAccessed = app.lastAccessed
+                          for i in 0..<currentList.count {
+                              currentList[i].lastAccessed = appLastAccessed.addingTimeInterval(-Double(i) * 0.01)
+                          }
+                          
                           self.windowThumbnails[app.id] = currentList
                           self.recalculateMaxThumbnails()
                           await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
@@ -325,9 +370,26 @@ class RunningAppsViewModel: ObservableObject {
         
         do {
             let thumbnails = try await WindowCaptureService.captureThumbnails(for: app)
-            self.windowThumbnails[app.id] = thumbnails
+            
+            // Get explicit Z-order from WindowDetectionService
+            let sortedWindowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
+            
+            // Sort thumbnails to match the Z-order of window IDs
+            var sortedThumbnails = thumbnails.sorted { (t1, t2) -> Bool in
+                let idx1 = sortedWindowIDs.firstIndex(of: t1.id) ?? Int.max
+                let idx2 = sortedWindowIDs.firstIndex(of: t2.id) ?? Int.max
+                return idx1 < idx2
+            }
+            
+            // Assign timestamps based on this order to preserve it
+            let appLastAccessed = app.lastAccessed
+            for i in 0..<sortedThumbnails.count {
+                sortedThumbnails[i].lastAccessed = appLastAccessed.addingTimeInterval(-Double(i) * 0.01)
+            }
+            
+            self.windowThumbnails[app.id] = sortedThumbnails
             self.recalculateMaxThumbnails()
-            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: thumbnails)
+            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: sortedThumbnails)
             self.loadingApps.remove(app.id)
         } catch {
             self.windowThumbnails[app.id] = []
@@ -348,6 +410,11 @@ class RunningAppsViewModel: ObservableObject {
             return
         }
         
+        // Update access time immediately for UI responsiveness
+        if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
+            updateAccessTime(for: app.id, windowID: windowID)
+        }
+        
         Task {
             await WindowFocusService.focusWindow(windowID: windowID, thumbnail: thumbnail)
             
@@ -358,6 +425,12 @@ class RunningAppsViewModel: ObservableObject {
                     if var currentList = self.windowThumbnails[app.id] {
                         if let index = currentList.firstIndex(where: { $0.id == windowID }) {
                             currentList[index] = updatedThumbnail
+                            // Preserve the updated access time
+                            currentList[index].lastAccessed = Date()
+                            
+                            // Sort again just in case
+                            currentList.sort { $0.lastAccessed > $1.lastAccessed }
+                            
                             self.windowThumbnails[app.id] = currentList
                             await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
                         }
@@ -368,6 +441,31 @@ class RunningAppsViewModel: ObservableObject {
                 let windowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
                 // 3. Update other thumbnails without full rebuild (no spinner)
                 await updateWindowThumbnailsAsync(for: app, newWindowIDs: windowIDs)
+            }
+        }
+    }
+    
+    private func updateAccessTime(for appID: String, windowID: CGWindowID? = nil) {
+        // Update App Access Time
+        if let index = runningApps.firstIndex(where: { $0.id == appID }) {
+            var app = runningApps[index]
+            app.lastAccessed = Date()
+            runningApps[index] = app
+            
+            // Sort Apps
+            runningApps.sort { $0.lastAccessed > $1.lastAccessed }
+        }
+        
+        // Update Window Access Time
+        if let windowID = windowID, var thumbnails = windowThumbnails[appID] {
+            if let index = thumbnails.firstIndex(where: { $0.id == windowID }) {
+                var thumbnail = thumbnails[index]
+                thumbnail.lastAccessed = Date()
+                thumbnails[index] = thumbnail
+                
+                // Sort Thumbnails
+                thumbnails.sort { $0.lastAccessed > $1.lastAccessed }
+                windowThumbnails[appID] = thumbnails
             }
         }
     }
