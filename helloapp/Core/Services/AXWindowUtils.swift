@@ -29,7 +29,11 @@ struct AXWindowUtils {
         
         // Force activate again if needed (aggressive fallback)
         print("AXWindowUtils: Force activating app (fallback)")
-        app.activate(options: [.activateIgnoringOtherApps])
+        if #available(macOS 14.0, *) {
+            NSApp.yieldActivation(to: app)
+        } else {
+            app.activate(options: [.activateIgnoringOtherApps])
+        }
         
         for _ in 0..<20 {
             if app.isActive { return true }
