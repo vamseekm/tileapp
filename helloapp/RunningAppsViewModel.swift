@@ -139,11 +139,14 @@ class RunningAppsViewModel: ObservableObject {
             .filter { $0.activationPolicy == .regular }
             .filter { $0.bundleIdentifier != Bundle.main.bundleIdentifier }
         
-        // Get all windows once (Bulk Fetch)
-        let (processWindows, zOrderedPIDs) = WindowDetectionService.getAllWindowIDsByProcessID()
+        // Fetch window list once to avoid repeated system calls
+        let windowList = WindowDetectionService.fetchWindowList()
         
-        // Get all window info for frame detection
-        let windowInfoMap = WindowDetectionService.getWindowInfoMap()
+        // Get all windows once (Bulk Fetch) using the cached list
+        let (processWindows, zOrderedPIDs) = WindowDetectionService.getAllWindowIDsByProcessID(using: windowList)
+        
+        // Get all window info for frame detection using the cached list
+        let windowInfoMap = WindowDetectionService.getWindowInfoMap(using: windowList)
         
         let baseTime = Date()
         
@@ -242,7 +245,7 @@ class RunningAppsViewModel: ObservableObject {
                     runningApps[runningApps.count - 1].lastAccessed = baseTime.addingTimeInterval(-timeOffset)
                 }
                 
-                runningApps.sort { $0.lastAccessed > $1.lastAccessed }
+                sortRunningApps()
                 
                 // Check cache first
                 if let cachedThumbnails = await ThumbnailCacheService.shared.getThumbnails(for: newApp.id) {
@@ -287,10 +290,10 @@ class RunningAppsViewModel: ObservableObject {
         
         let windowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
         if !windowIDs.isEmpty {
-            runningApps.append(newApp)
-            runningApps.sort { $0.lastAccessed > $1.lastAccessed }
-            
-            // Check cache first
+                runningApps.append(newApp)
+                sortRunningApps()
+                
+                // Check cache first
             if let cachedThumbnails = await ThumbnailCacheService.shared.getThumbnails(for: newApp.id) {
                 self.windowThumbnails[newApp.id] = cachedThumbnails
                 self.recalculateMaxThumbnails()
@@ -355,48 +358,65 @@ class RunningAppsViewModel: ObservableObject {
             await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentThumbnails)
         }
         
-        // 3. Capture new thumbnails one by one
-        for windowID in addedWindowIDs {
-             if let thumbnail = try? await WindowCaptureService.captureThumbnail(windowID: windowID, processID: app.processIdentifier) {
-                 if var currentList = self.windowThumbnails[app.id] {
-                     // Check if we already have this window ID to prevent duplicates from race conditions
-                      if !currentList.contains(where: { $0.id == windowID }) {
-                          currentList.append(thumbnail)
-                          
-                          // Re-sort entire list based on current Z-order
-                          // We use the newWindowIDs list which is sorted by Z-order (passed from checkForUpdates or refreshThumbnails)
-                          currentList.sort { (t1, t2) -> Bool in
-                              let idx1 = newWindowIDs.firstIndex(of: t1.id) ?? Int.max
-                              let idx2 = newWindowIDs.firstIndex(of: t2.id) ?? Int.max
-                              return idx1 < idx2
-                          }
-                          
-                          // Re-assign timestamps to match new order
-                          let appLastAccessed = app.lastAccessed
-                          for i in 0..<currentList.count {
-                              currentList[i].lastAccessed = appLastAccessed.addingTimeInterval(-Double(i) * 0.01)
-                          }
-                          
-                          self.windowThumbnails[app.id] = currentList
-                          self.recalculateMaxThumbnails()
-                          await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
-                      }
-                 }
-             }
+        // 3. Capture new thumbnails in batch
+        if !addedWindowIDs.isEmpty {
+            do {
+                let newThumbnails = try await WindowCaptureService.captureThumbnails(
+                    windowIDs: Array(addedWindowIDs),
+                    processID: app.processIdentifier
+                )
+                
+                if !newThumbnails.isEmpty {
+                    if var currentList = self.windowThumbnails[app.id] {
+                        // Merge unique
+                        for thumbnail in newThumbnails {
+                            if !currentList.contains(where: { $0.id == thumbnail.id }) {
+                                currentList.append(thumbnail)
+                            }
+                        }
+                        self.windowThumbnails[app.id] = currentList
+                        
+                        // Sort using helper
+                        self.sortThumbnailsByZOrder(for: app.id, orderedIDs: newWindowIDs)
+                        
+                        self.recalculateMaxThumbnails()
+                        
+                        if let updatedList = self.windowThumbnails[app.id] {
+                            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: updatedList)
+                        }
+                    }
+                }
+            } catch {
+                print("RunningAppsViewModel: Failed to batch capture new windows: \(error)")
+            }
         }
         
-        // 4. If forceRefresh is true, refresh existing thumbnails
+        // 4. If forceRefresh is true, batch refresh existing thumbnails
         if forceRefresh {
-            let existingWindowIDs = newWindowIDSet.intersection(currentWindowIDs)
-            for windowID in existingWindowIDs {
-                if let thumbnail = try? await WindowCaptureService.captureThumbnail(windowID: windowID, processID: app.processIdentifier) {
+            let existingWindowIDs = Array(newWindowIDSet.intersection(currentWindowIDs))
+            if !existingWindowIDs.isEmpty {
+                do {
+                    let refreshedThumbnails = try await WindowCaptureService.captureThumbnails(
+                        windowIDs: existingWindowIDs,
+                        processID: app.processIdentifier
+                    )
+                    
                     if var currentList = self.windowThumbnails[app.id] {
-                        if let index = currentList.firstIndex(where: { $0.id == windowID }) {
-                            currentList[index] = thumbnail
+                        var changed = false
+                        for refreshed in refreshedThumbnails {
+                            if let index = currentList.firstIndex(where: { $0.id == refreshed.id }) {
+                                currentList[index] = refreshed
+                                changed = true
+                            }
+                        }
+                        
+                        if changed {
                             self.windowThumbnails[app.id] = currentList
                             await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
                         }
                     }
+                } catch {
+                    print("RunningAppsViewModel: Failed to batch refresh windows: \(error)")
                 }
             }
         }
@@ -414,22 +434,14 @@ class RunningAppsViewModel: ObservableObject {
             // Get explicit Z-order from WindowDetectionService
             let sortedWindowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
             
-            // Sort thumbnails to match the Z-order of window IDs
-            var sortedThumbnails = thumbnails.sorted { (t1, t2) -> Bool in
-                let idx1 = sortedWindowIDs.firstIndex(of: t1.id) ?? Int.max
-                let idx2 = sortedWindowIDs.firstIndex(of: t2.id) ?? Int.max
-                return idx1 < idx2
-            }
+            self.windowThumbnails[app.id] = thumbnails
+            self.sortThumbnailsByZOrder(for: app.id, orderedIDs: sortedWindowIDs)
             
-            // Assign timestamps based on this order to preserve it
-            let appLastAccessed = app.lastAccessed
-            for i in 0..<sortedThumbnails.count {
-                sortedThumbnails[i].lastAccessed = appLastAccessed.addingTimeInterval(-Double(i) * 0.01)
-            }
-            
-            self.windowThumbnails[app.id] = sortedThumbnails
             self.recalculateMaxThumbnails()
-            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: sortedThumbnails)
+            // Access cached sorted array
+            if let sortedThumbnails = self.windowThumbnails[app.id] {
+                await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: sortedThumbnails)
+            }
             self.loadingApps.remove(app.id)
         } catch {
             self.windowThumbnails[app.id] = []
@@ -467,12 +479,14 @@ class RunningAppsViewModel: ObservableObject {
                             currentList[index] = updatedThumbnail
                             // Preserve the updated access time
                             currentList[index].lastAccessed = Date()
+                            self.windowThumbnails[app.id] = currentList
                             
                             // Sort again just in case
-                            currentList.sort { $0.lastAccessed > $1.lastAccessed }
+                            self.sortThumbnailsByTime(for: app.id)
                             
-                            self.windowThumbnails[app.id] = currentList
-                            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
+                            if let sortedList = self.windowThumbnails[app.id] {
+                                await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: sortedList)
+                            }
                         }
                     }
                 }
@@ -492,9 +506,9 @@ class RunningAppsViewModel: ObservableObject {
             app.lastAccessed = Date()
             runningApps[index] = app
             
-            // Sort Apps
-            runningApps.sort { $0.lastAccessed > $1.lastAccessed }
-        }
+                // Sort Apps
+                sortRunningApps()
+            }
         
         // Update Window Access Time
         if let windowID = windowID, var thumbnails = windowThumbnails[appID] {
@@ -502,10 +516,10 @@ class RunningAppsViewModel: ObservableObject {
                 var thumbnail = thumbnails[index]
                 thumbnail.lastAccessed = Date()
                 thumbnails[index] = thumbnail
+                windowThumbnails[appID] = thumbnails
                 
                 // Sort Thumbnails
-                thumbnails.sort { $0.lastAccessed > $1.lastAccessed }
-                windowThumbnails[appID] = thumbnails
+                sortThumbnailsByTime(for: appID)
             }
         }
     }
@@ -583,6 +597,41 @@ class RunningAppsViewModel: ObservableObject {
             }
         }
         return nil
+    }
+    
+    // MARK: - Sorting Helpers
+    
+    private func sortRunningApps() {
+        runningApps.sort { $0.lastAccessed > $1.lastAccessed }
+    }
+    
+    private func sortThumbnailsByTime(for appID: String) {
+        if var thumbnails = windowThumbnails[appID] {
+            thumbnails.sort { $0.lastAccessed > $1.lastAccessed }
+            windowThumbnails[appID] = thumbnails
+            // We don't automatically save/recalc here to allow flexibility,
+            // but usually this is followed by UI updates.
+        }
+    }
+    
+    private func sortThumbnailsByZOrder(for appID: String, orderedIDs: [CGWindowID]) {
+        if var thumbnails = windowThumbnails[appID] {
+            thumbnails.sort { (t1, t2) -> Bool in
+                let idx1 = orderedIDs.firstIndex(of: t1.id) ?? Int.max
+                let idx2 = orderedIDs.firstIndex(of: t2.id) ?? Int.max
+                return idx1 < idx2
+            }
+            
+            // Update timestamps to match Z-order
+            if let app = runningApps.first(where: { $0.id == appID }) {
+                let appLastAccessed = app.lastAccessed
+                for i in 0..<thumbnails.count {
+                    thumbnails[i].lastAccessed = appLastAccessed.addingTimeInterval(-Double(i) * 0.01)
+                }
+            }
+            
+            windowThumbnails[appID] = thumbnails
+        }
     }
 }
 

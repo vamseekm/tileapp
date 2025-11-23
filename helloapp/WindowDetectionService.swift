@@ -9,13 +9,16 @@ import AppKit
 import CoreGraphics
 
 struct WindowDetectionService {
+    /// Fetches the current list of windows from the Window Server
+    static func fetchWindowList() -> [[String: Any]] {
+        return CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+    }
+    
     /// Checks if a process has visible windows
-    static func hasWindows(processID: pid_t) -> Bool {
-        guard let windowList = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
-            return false
-        }
+    static func hasWindows(processID: pid_t, using windowList: [[String: Any]]? = nil) -> Bool {
+        let list = windowList ?? fetchWindowList()
         
-        for windowInfo in windowList {
+        for windowInfo in list {
             if let ownerPID = windowInfo[kCGWindowOwnerPID as String] as? pid_t,
                ownerPID == processID {
                 if isValidWindow(windowInfo) {
@@ -27,14 +30,12 @@ struct WindowDetectionService {
     }
     
     /// Gets sorted list of valid window IDs for a process (Z-order: front to back)
-    static func getSortedWindowIDs(for processID: pid_t) -> [CGWindowID] {
-        guard let windowList = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
-            return []
-        }
+    static func getSortedWindowIDs(for processID: pid_t, using windowList: [[String: Any]]? = nil) -> [CGWindowID] {
+        let list = windowList ?? fetchWindowList()
         
         var windowIDs: [CGWindowID] = []
         
-        for windowInfo in windowList {
+        for windowInfo in list {
             if let ownerPID = windowInfo[kCGWindowOwnerPID as String] as? pid_t,
                ownerPID == processID {
                 if isValidWindow(windowInfo),
@@ -48,16 +49,14 @@ struct WindowDetectionService {
     }
     
     /// Gets a map of Process ID to list of sorted valid window IDs, and a list of PIDs in Z-order
-    static func getAllWindowIDsByProcessID() -> (map: [pid_t: [CGWindowID]], zOrderedPIDs: [pid_t]) {
-        guard let windowList = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
-            return ([:], [])
-        }
+    static func getAllWindowIDsByProcessID(using windowList: [[String: Any]]? = nil) -> (map: [pid_t: [CGWindowID]], zOrderedPIDs: [pid_t]) {
+        let list = windowList ?? fetchWindowList()
         
         var processWindows: [pid_t: [CGWindowID]] = [:]
         var zOrderedPIDs: [pid_t] = []
         var seenPIDs: Set<pid_t> = []
         
-        for windowInfo in windowList {
+        for windowInfo in list {
             if let ownerPID = windowInfo[kCGWindowOwnerPID as String] as? pid_t,
                isValidWindow(windowInfo),
                let windowID = windowInfo[kCGWindowNumber as String] as? CGWindowID {
@@ -86,12 +85,10 @@ struct WindowDetectionService {
     }
     
     /// Gets window information by window ID
-    static func getWindowInfo(windowID: CGWindowID) -> [String: Any]? {
-        guard let windowList = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
-            return nil
-        }
+    static func getWindowInfo(windowID: CGWindowID, using windowList: [[String: Any]]? = nil) -> [String: Any]? {
+        let list = windowList ?? fetchWindowList()
         
-        for windowInfo in windowList {
+        for windowInfo in list {
             if let windowIDValue = windowInfo[kCGWindowNumber as String] as? CGWindowID,
                windowIDValue == windowID {
                 return windowInfo
@@ -101,13 +98,11 @@ struct WindowDetectionService {
     }
     
     /// Gets a map of Window ID to window info dictionary
-    static func getWindowInfoMap() -> [CGWindowID: [String: Any]] {
-        guard let windowList = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
-            return [:]
-        }
+    static func getWindowInfoMap(using windowList: [[String: Any]]? = nil) -> [CGWindowID: [String: Any]] {
+        let list = windowList ?? fetchWindowList()
         
         var map: [CGWindowID: [String: Any]] = [:]
-        for windowInfo in windowList {
+        for windowInfo in list {
             if let windowID = windowInfo[kCGWindowNumber as String] as? CGWindowID {
                 map[windowID] = windowInfo
             }

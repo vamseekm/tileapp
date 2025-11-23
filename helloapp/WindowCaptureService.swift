@@ -62,6 +62,34 @@ struct WindowCaptureService {
         return thumbnails
     }
     
+    /// Captures thumbnails for a specific list of windows (Batch mode)
+    static func captureThumbnails(
+        windowIDs: [CGWindowID],
+        processID: pid_t
+    ) async throws -> [WindowThumbnail] {
+        let availableContent = try await SCShareableContent.excludingDesktopWindows(
+            false,
+            onScreenWindowsOnly: true
+        )
+        
+        let targetWindows = availableContent.windows.filter { windowIDs.contains($0.windowID) }
+        
+        var thumbnails: [WindowThumbnail] = []
+        
+        for window in targetWindows {
+            let size = window.frame.size
+            if size.width < 50 || size.height < 50 {
+                continue
+            }
+            
+            if let thumbnail = try? await captureWindowThumbnail(window: window, processID: processID) {
+                thumbnails.append(thumbnail)
+            }
+        }
+        
+        return thumbnails
+    }
+    
     /// Captures thumbnail for a single window
     static func captureThumbnail(
         windowID: CGWindowID,
