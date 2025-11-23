@@ -230,7 +230,11 @@ struct WindowTilingService {
             }
             
             // Ensure it's focused
-            await WindowFocusService.focusWindow(windowID: windowID, thumbnail: thumbnail)
+            // Use the direct window element we already have
+            // Wait a brief moment for the window to settle after move/resize
+            try? await Task.sleep(nanoseconds: 100_000_000) // 0.1s
+            
+            await WindowFocusService.focusWindow(window, processID: thumbnail.processID)
         }
     }
 }

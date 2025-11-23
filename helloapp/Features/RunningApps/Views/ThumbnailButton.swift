@@ -1,157 +1,10 @@
 import SwiftUI
-import AppKit
-
-struct AppRowView: View {
-    let app: RunningApp
-    let isLoading: Bool
-    let thumbnails: [WindowThumbnail]?
-    let onThumbnailClick: (CGWindowID) -> Void
-    let onCloseWindow: (CGWindowID) -> Void
-    let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void // Added closure
-    @Binding var hoveredWindowTitle: String?
-    @Binding var hoveredThumbnail: WindowThumbnail?
-    @State private var localHoveredTitle: String?
-    @State private var isHovered: Bool = false
-    
-    var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            AppIconView(icon: app.icon, app: app)
-                .padding(.leading, 0)
-            
-            VStack(alignment: .leading, spacing: 8) {
-                Group {
-                    if isLoading {
-                        ProgressView()
-                        .frame(width: 100, height: 60)
-                        .transition(.opacity)
-                    } else if let thumbnails = thumbnails, !thumbnails.isEmpty {
-                        ThumbnailGridView(
-                            thumbnails: thumbnails,
-                            onThumbnailClick: onThumbnailClick,
-                            onCloseWindow: onCloseWindow,
-                            onTileWindow: onTileWindow, // Pass it down
-                            hoveredWindowTitle: $localHoveredTitle,
-                            hoveredThumbnail: $hoveredThumbnail
-                        )
-                            .transition(.opacity)
-                    } else {
-                        Text("No windows")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(height: 92)
-                            .transition(.opacity)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.white.opacity(isHovered ? 0.05 : 0))
-                .animation(.easeInOut(duration: 0.2), value: isHovered)
-        )
-        .onHover { hovering in
-            isHovered = hovering
-        }
-    }
-}
-
-struct AppIconView: View {
-    let icon: NSImage?
-    let app: RunningApp? // Added app to access processIdentifier
-    @State private var isHovered = false
-    
-    var body: some View {
-        Group {
-            if let icon = icon {
-                Image(nsImage: icon)
-                    .resizable()
-                    .frame(width: 48, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            } else {
-                Image(systemName: "app.fill")
-                    .frame(width: 48, height: 48)
-                    .foregroundStyle(.gray)
-            }
-        }
-        .scaleEffect(isHovered ? 1.05 : 1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isHovered)
-        .onHover { hovering in
-            isHovered = hovering
-        }
-        .contextMenu {
-            if let app = app,
-               let runningApp = NSRunningApplication(processIdentifier: app.processIdentifier) {
-                
-                Button {
-                    runningApp.activate(options: .activateAllWindows)
-                } label: {
-                    Label("Open", systemImage: "arrow.up.forward.app")
-                }
-                
-                Button {
-                    if runningApp.isHidden {
-                        runningApp.unhide()
-                    } else {
-                        runningApp.hide()
-                    }
-                } label: {
-                    if runningApp.isHidden {
-                        Label("Unhide", systemImage: "eye")
-                    } else {
-                        Label("Hide", systemImage: "eye.slash")
-                    }
-                }
-                
-                Divider()
-                
-                Button(role: .destructive) {
-                    runningApp.terminate()
-                } label: {
-                    Label("Quit", systemImage: "xmark.circle")
-                }
-            }
-        }
-    }
-}
-
-struct ThumbnailGridView: View {
-    let thumbnails: [WindowThumbnail]
-    let onThumbnailClick: (CGWindowID) -> Void
-    let onCloseWindow: (CGWindowID) -> Void
-    let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void // Added closure
-    @Binding var hoveredWindowTitle: String?
-    @Binding var hoveredThumbnail: WindowThumbnail?
-    
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(thumbnails) { thumbnail in
-                    ThumbnailButton(
-                        thumbnail: thumbnail,
-                        onThumbnailClick: onThumbnailClick,
-                        onCloseWindow: onCloseWindow,
-                        onTileWindow: onTileWindow, // Pass it down
-                        hoveredWindowTitle: $hoveredWindowTitle,
-                        hoveredThumbnail: $hoveredThumbnail
-                    )
-                        .transition(.opacity.combined(with: .scale))
-                }
-            }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 6)
-        }
-        .frame(height: 92)
-    }
-}
 
 struct ThumbnailButton: View {
     let thumbnail: WindowThumbnail
     let onThumbnailClick: (CGWindowID) -> Void
     let onCloseWindow: (CGWindowID) -> Void
-    let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void // Added closure
+    let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
     @State private var isPressed = false
@@ -335,23 +188,24 @@ struct ThumbnailButton: View {
     }
 }
 
-struct TileOptionButton: View {
-    let iconName: String
-    let action: () -> Void
-    @State private var isHovered = false
-    
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: iconName)
-                .font(.system(size: 10))
-                .foregroundStyle(isHovered ? .white : .secondary)
-                .frame(width: 20, height: 20)
-                .background(isHovered ? Color.blue.opacity(0.8) : Color.white.opacity(0.2))
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            isHovered = hovering
-        }
+#Preview {
+    ZStack {
+        ThumbnailButton(
+            thumbnail: WindowThumbnail(
+                id: 123,
+                image: NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)!,
+                windowTitle: "Test Window",
+                windowFrame: CGRect(x: 100, y: 100, width: 400, height: 300),
+                processID: 1,
+                isLight: true
+            ),
+            onThumbnailClick: { _ in },
+            onCloseWindow: { _ in },
+            onTileWindow: { _, _ in },
+            hoveredWindowTitle: .constant(nil),
+            hoveredThumbnail: .constant(nil)
+        )
     }
+    .frame(width: 300, height: 200)
+    .padding()
 }

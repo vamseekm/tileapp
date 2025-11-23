@@ -552,6 +552,11 @@ class RunningAppsViewModel: ObservableObject {
         print("Tiling window - Window ID: \(windowID) to \(position)")
         guard let thumbnail = findThumbnail(windowID: windowID) else { return }
         
+        // Update access time immediately
+        if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
+            updateAccessTime(for: app.id, windowID: windowID)
+        }
+        
         Task {
             await WindowTilingService.tileWindow(windowID: windowID, thumbnail: thumbnail, position: position)
             // Note: WindowTilingService already focuses the window at the end

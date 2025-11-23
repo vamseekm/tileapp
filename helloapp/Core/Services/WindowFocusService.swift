@@ -47,6 +47,19 @@ struct WindowFocusService {
     
 
     
+    /// Focuses a window when we already have the AXUIElement
+    static func focusWindow(_ window: AXUIElement, processID: pid_t) async {
+        print("WindowFocusService: Focusing known window element for process \(processID)")
+        
+        // 1. Activate the application first
+        if let app = NSRunningApplication(processIdentifier: processID) {
+             _ = await AXWindowUtils.activateApp(app)
+        }
+        
+        // 2. Focus the specific window
+        await focusWindowElement(window)
+    }
+    
     private static func focusWindowElement(_ window: AXUIElement) async {
         print("WindowFocusService: Focusing window element directly")
         
@@ -74,29 +87,34 @@ struct WindowFocusService {
         let mainResult = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, mainValue)
         print("WindowFocusService: kAXMainAttribute set result: \(mainResult.rawValue)")
         
+        // Try setting Frontmost (private attribute, sometimes needed)
+        // "AXFrontmost"
+        AXUIElementSetAttributeValue(window, "AXFrontmost" as CFString, kCFBooleanTrue!)
+        
         // Raise the window using AXRaiseAction
         let raiseResult = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         print("WindowFocusService: AXRaiseAction result: \(raiseResult.rawValue)")
         
-        if raiseResult != .success {
-            print("WindowFocusService: Warning - AXRaiseAction failed. Error code: \(raiseResult.rawValue)")
-        }
-        
         // Small delay before setting focus
-        try? await Task.sleep(nanoseconds: 10_000_000) // 0.01s
+        try? await Task.sleep(nanoseconds: 50_000_000) // 0.05s
         
+        // Retry loop for focus
+        for i in 1...3 {
             // Set focus directly using kAXFocusedAttribute
             let focusValue: CFTypeRef = kCFBooleanTrue!
             let focusResult = AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, focusValue)
-            print("WindowFocusService: kAXFocusedAttribute set result: \(focusResult.rawValue)")
+            print("WindowFocusService: kAXFocusedAttribute set result (attempt \(i)): \(focusResult.rawValue)")
             
-            if focusResult != .success {
-                print("WindowFocusService: Warning - kAXFocusedAttribute failed. Error code: \(focusResult.rawValue)")
-                print("WindowFocusService: This might indicate:")
-                print("  - Window is in a different space")
-                print("  - Missing Accessibility permissions")
-                print("  - Window doesn't accept focus")
+            if focusResult == .success {
+                return
             }
+            
+            if i < 3 {
+                try? await Task.sleep(nanoseconds: 50_000_000) // 0.05s
+            } else {
+                print("WindowFocusService: Warning - kAXFocusedAttribute failed after retries.")
+            }
+        }
     }
 
     static func closeWindow(windowID: CGWindowID, thumbnail: WindowThumbnail) async {

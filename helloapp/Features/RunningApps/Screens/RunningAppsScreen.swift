@@ -1,15 +1,8 @@
-//
-//  ContentView.swift
-//  helloapp
-//
-//  Created by Buddy on 18/11/25.
-//
-
 import SwiftUI
 import AppKit
 import Combine
 
-struct ContentView: View {
+struct RunningAppsScreen: View {
     @StateObject private var viewModel = RunningAppsViewModel()
     @StateObject private var sideBarService = SideBarService()
     @StateObject private var previewOverlay = PreviewOverlayWindow()
@@ -185,5 +178,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView()
+    RunningAppsScreen()
 }

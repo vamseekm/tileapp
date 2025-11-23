@@ -1,10 +1,3 @@
-//
-//  helloappApp.swift
-//  helloapp
-//
-//  Created by Buddy on 18/11/25.
-//
-
 import SwiftUI
 import AppKit
 
@@ -29,6 +22,8 @@ struct helloappApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // RootView creates its own Coordinator which observes PermissionsService.
+                // But we can also pass permissionsService if needed by legacy views.
                 .environmentObject(permissionsService)
         }
         // We handle window styling manually to switch between modes
@@ -46,32 +41,6 @@ struct helloappApp: App {
         
         MenuBarExtra("HelloApp", systemImage: "square.stack.3d.up") {
             MenuBarContent()
-        }
-    }
-}
-
-struct RootView: View {
-    @EnvironmentObject var permissionsService: PermissionsService
-    @Environment(\.openWindow) var openWindow
-    
-    var body: some View {
-        Group {
-            if permissionsService.allPermissionsGranted {
-                ContentView()
-                    .background { TransparentBackground() }
-                    .background {
-                        WindowAccessor { window in
-                            WindowConfigurator.configureWindowForApp(window)
-                        }
-                    }
-            } else {
-                PermissionCheckView()
-                    .background {
-                        WindowAccessor { window in
-                            WindowConfigurator.configureWindowForPermissions(window)
-                        }
-                    }
-            }
         }
     }
 }

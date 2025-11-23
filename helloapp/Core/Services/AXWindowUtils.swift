@@ -22,19 +22,26 @@ struct AXWindowUtils {
         }
         
         // Wait for it to be active
-        for _ in 0..<20 { // Wait up to 0.2 second total
+        for _ in 0..<50 { // Wait up to 0.5 second total
             if app.isActive { return true }
             try? await Task.sleep(nanoseconds: 10_000_000) // 0.01s
         }
         
-        // Force activate again if needed
+        // Force activate again if needed (aggressive fallback)
+        print("AXWindowUtils: Force activating app (fallback)")
         app.activate(options: [.activateIgnoringOtherApps])
+        
+        for _ in 0..<20 {
+            if app.isActive { return true }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        
         return app.isActive
     }
     
     /// Finds a window with retries
     static func findWindowWithRetries(windowID: CGWindowID, processID: pid_t, thumbnail: WindowThumbnail) async -> AXUIElement? {
-        for attempt in 1...10 {
+        for _ in 1...10 {
             if let window = findWindow(windowID: windowID, processID: processID, thumbnail: thumbnail) {
                 return window
             }
