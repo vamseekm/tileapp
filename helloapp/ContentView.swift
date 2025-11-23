@@ -33,6 +33,9 @@ struct ContentView: View {
                             onCloseWindow: { windowID in
                                 viewModel.closeWindow(windowID: windowID)
                             },
+                            onTileWindow: { windowID, position in
+                                viewModel.tileWindow(windowID: windowID, position: position)
+                            },
                             hoveredWindowTitle: $viewModel.hoveredWindowTitle,
                             hoveredThumbnail: $viewModel.hoveredThumbnail
                         )

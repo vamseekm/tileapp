@@ -127,6 +127,9 @@ class RunningAppsViewModel: ObservableObject {
         // Get all windows once (Bulk Fetch)
         let (processWindows, zOrderedPIDs) = WindowDetectionService.getAllWindowIDsByProcessID()
         
+        // Get all window info for frame detection
+        let windowInfoMap = WindowDetectionService.getWindowInfoMap()
+        
         let baseTime = Date()
         
         // 1. Handle Removals (Apps quit or lost all windows)
@@ -176,10 +179,32 @@ class RunningAppsViewModel: ObservableObject {
                 let currentThumbnails = windowThumbnails[existingApp.id] ?? []
                 let currentWindowIDs = currentThumbnails.map { $0.id }
                 
-                // If window IDs changed, refresh thumbnails
+                // Check for frame changes
+                var needsRefresh = false
                 if Set(windowIDs) != Set(currentWindowIDs) {
+                    needsRefresh = true
+                } else {
+                    // Check if any window frame changed significantly
+                    for thumbnail in currentThumbnails {
+                        if let info = windowInfoMap[thumbnail.id],
+                           let currentFrame = WindowDetectionService.extractFrame(from: info) {
+                            // Compare frames with some tolerance
+                            if abs(currentFrame.origin.x - thumbnail.windowFrame.origin.x) > 5 ||
+                               abs(currentFrame.origin.y - thumbnail.windowFrame.origin.y) > 5 ||
+                               abs(currentFrame.width - thumbnail.windowFrame.width) > 5 ||
+                               abs(currentFrame.height - thumbnail.windowFrame.height) > 5 {
+                                needsRefresh = true
+                                break
+                            }
+                        }
+                    }
+                }
+                
+                if needsRefresh {
                     if !loadingApps.contains(existingApp.id) {
-                        await updateWindowThumbnailsAsync(for: existingApp, newWindowIDs: windowIDs)
+                        // If frame changed, we need to force refresh to capture new image
+                        let force = Set(windowIDs) == Set(currentWindowIDs) // If IDs same but frame diff, force refresh
+                        await updateWindowThumbnailsAsync(for: existingApp, newWindowIDs: windowIDs, forceRefresh: force)
                     }
                 }
             } else {
@@ -283,7 +308,7 @@ class RunningAppsViewModel: ObservableObject {
     }
     
     @MainActor
-    private func refreshThumbnails(for app: NSRunningApplication) async {
+    private func refreshThumbnails(for app: NSRunningApplication, forceRefresh: Bool = false) async {
         guard let bundleID = app.bundleIdentifier,
               let existingApp = runningApps.first(where: { $0.bundleIdentifier == bundleID }) else { return }
               
@@ -292,7 +317,7 @@ class RunningAppsViewModel: ObservableObject {
         if windowIDs.isEmpty {
             await updateWindowThumbnailsAsync(for: existingApp, newWindowIDs: [])
         } else {
-            await updateWindowThumbnailsAsync(for: existingApp, newWindowIDs: windowIDs)
+            await updateWindowThumbnailsAsync(for: existingApp, newWindowIDs: windowIDs, forceRefresh: forceRefresh)
         }
     }
 
@@ -490,6 +515,23 @@ class RunningAppsViewModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 500_000_000) // 0.5s
             if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
                 await refreshThumbnails(for: NSRunningApplication(processIdentifier: app.processIdentifier)!)
+            }
+        }
+    }
+    
+    func tileWindow(windowID: CGWindowID, position: WindowTilingPosition) {
+        print("Tiling window - Window ID: \(windowID) to \(position)")
+        guard let thumbnail = findThumbnail(windowID: windowID) else { return }
+        
+        Task {
+            await WindowTilingService.tileWindow(windowID: windowID, thumbnail: thumbnail, position: position)
+            // Note: WindowTilingService already focuses the window at the end
+            
+            // Refresh thumbnails to show new position/size
+            if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
+                // Small delay to allow window to move
+                try? await Task.sleep(nanoseconds: 200_000_000) // 0.2s
+                await refreshThumbnails(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
             }
         }
     }

@@ -6,7 +6,8 @@ struct AppRowView: View {
     let isLoading: Bool
     let thumbnails: [WindowThumbnail]?
     let onThumbnailClick: (CGWindowID) -> Void
-    let onCloseWindow: (CGWindowID) -> Void // Added closure
+    let onCloseWindow: (CGWindowID) -> Void
+    let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void // Added closure
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
     @State private var localHoveredTitle: String?
@@ -27,7 +28,8 @@ struct AppRowView: View {
                         ThumbnailGridView(
                             thumbnails: thumbnails,
                             onThumbnailClick: onThumbnailClick,
-                            onCloseWindow: onCloseWindow, // Pass it down
+                            onCloseWindow: onCloseWindow,
+                            onTileWindow: onTileWindow, // Pass it down
                             hoveredWindowTitle: $localHoveredTitle,
                             hoveredThumbnail: $hoveredThumbnail
                         )
@@ -118,7 +120,8 @@ struct AppIconView: View {
 struct ThumbnailGridView: View {
     let thumbnails: [WindowThumbnail]
     let onThumbnailClick: (CGWindowID) -> Void
-    let onCloseWindow: (CGWindowID) -> Void // Added closure
+    let onCloseWindow: (CGWindowID) -> Void
+    let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void // Added closure
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
     
@@ -129,7 +132,8 @@ struct ThumbnailGridView: View {
                     ThumbnailButton(
                         thumbnail: thumbnail,
                         onThumbnailClick: onThumbnailClick,
-                        onCloseWindow: onCloseWindow, // Pass it down
+                        onCloseWindow: onCloseWindow,
+                        onTileWindow: onTileWindow, // Pass it down
                         hoveredWindowTitle: $hoveredWindowTitle,
                         hoveredThumbnail: $hoveredThumbnail
                     )
@@ -146,21 +150,20 @@ struct ThumbnailGridView: View {
 struct ThumbnailButton: View {
     let thumbnail: WindowThumbnail
     let onThumbnailClick: (CGWindowID) -> Void
-    let onCloseWindow: (CGWindowID) -> Void // Added closure
+    let onCloseWindow: (CGWindowID) -> Void
+    let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void // Added closure
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
     @State private var isPressed = false
     @State private var isHovered = false
-    @State private var isCloseHovered = false // State for close button hover
+    @State private var isCloseHovered = false
     
     private var screenFrame: CGRect {
         NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
     }
     
     var body: some View {
-        Button(action: {
-            onThumbnailClick(thumbnail.id)
-        }) {
+        ZStack {
             // Container representing the screen
             ZStack(alignment: .topLeading) {
                 // Screen Background
@@ -209,7 +212,41 @@ struct ThumbnailButton: View {
                         .background(Color.black.opacity(0.6))
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                         .padding(4)
- 
+                        .opacity(isHovered ? 0 : 1) // Hide title when hovered to show options? Or keep it?
+                        // Let's keep it but maybe move it or ensure options don't overlap too much.
+                        // Actually, let's hide it if options are shown, or just overlay options on top.
+                }
+            }
+            // Tiling Options Overlay
+            .overlay(alignment: .center) {
+                if isHovered {
+                    VStack(spacing: 4) {
+                        // Top Row
+                        HStack(spacing: 4) {
+                            TileOptionButton(iconName: "rectangle.inset.topleft.filled", action: { onTileWindow(thumbnail.id, .topLeft) })
+                            TileOptionButton(iconName: "rectangle.tophalf.inset.filled", action: { onTileWindow(thumbnail.id, .topHalf) })
+                            TileOptionButton(iconName: "rectangle.inset.topright.filled", action: { onTileWindow(thumbnail.id, .topRight) })
+                        }
+                        
+                        // Middle Row
+                        HStack(spacing: 4) {
+                            TileOptionButton(iconName: "rectangle.lefthalf.inset.filled", action: { onTileWindow(thumbnail.id, .left) })
+                            TileOptionButton(iconName: "rectangle.inset.filled", action: { onTileWindow(thumbnail.id, .fullScreen) })
+                            TileOptionButton(iconName: "rectangle.righthalf.inset.filled", action: { onTileWindow(thumbnail.id, .right) })
+                        }
+                        
+                        // Bottom Row
+                        HStack(spacing: 4) {
+                            TileOptionButton(iconName: "rectangle.inset.bottomleft.filled", action: { onTileWindow(thumbnail.id, .bottomLeft) })
+                            TileOptionButton(iconName: "rectangle.bottomhalf.inset.filled", action: { onTileWindow(thumbnail.id, .bottomHalf) })
+                            TileOptionButton(iconName: "rectangle.inset.bottomright.filled", action: { onTileWindow(thumbnail.id, .bottomRight) })
+                        }
+                    }
+                    .padding(6)
+                    .background(Material.ultraThinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .shadow(radius: 4)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
             }
             // Close Button Overlay
@@ -234,11 +271,17 @@ struct ThumbnailButton: View {
                     .transition(.scale.animation(.spring(response: 0.3, dampingFraction: 0.7)))
                 }
             }
-            .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.05 : 1.0))
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isHovered)
-            .animation(.easeInOut(duration: 0.1), value: isPressed)
         }
-        .buttonStyle(ScaleButtonStyle(isPressed: $isPressed))
+        .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.05 : 1.0))
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isHovered)
+        .animation(.easeInOut(duration: 0.1), value: isPressed)
+        .onTapGesture {
+            isPressed = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                isPressed = false
+                onThumbnailClick(thumbnail.id)
+            }
+        }
         .zIndex(isHovered ? 1 : 0)
         .onHover { hovering in
             isHovered = hovering
@@ -247,12 +290,33 @@ struct ThumbnailButton: View {
                 hoveredThumbnail = thumbnail
             } else {
                 if hoveredWindowTitle == thumbnail.windowTitle {
-                hoveredWindowTitle = nil
+                    hoveredWindowTitle = nil
                 }
                 if hoveredThumbnail == thumbnail {
                     hoveredThumbnail = nil
                 }
             }
+        }
+    }
+}
+
+struct TileOptionButton: View {
+    let iconName: String
+    let action: () -> Void
+    @State private var isHovered = false
+    
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: iconName)
+                .font(.system(size: 10))
+                .foregroundStyle(isHovered ? .white : .secondary)
+                .frame(width: 20, height: 20)
+                .background(isHovered ? Color.blue.opacity(0.8) : Color.white.opacity(0.2))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovered = hovering
         }
     }
 }
