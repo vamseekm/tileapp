@@ -35,7 +35,13 @@ struct WindowThumbnail: Identifiable, Equatable {
     var lastAccessed: Date = Date()
     
     static func == (lhs: WindowThumbnail, rhs: WindowThumbnail) -> Bool {
-        return lhs.id == rhs.id
+        return lhs.id == rhs.id &&
+               lhs.windowFrame == rhs.windowFrame &&
+               lhs.processID == rhs.processID &&
+               lhs.windowTitle == rhs.windowTitle &&
+               lhs.isLight == rhs.isLight &&
+               lhs.lastAccessed == rhs.lastAccessed &&
+               lhs.image === rhs.image
     }
 }
 

@@ -93,6 +93,18 @@ class PreviewOverlayWindow: ObservableObject {
         
         shouldKeepWindowOpen = false
         
+        // Immediately stop rendering content to ensure stream is cut
+        // We replace the content view with an empty view to force SwiftUI to tear down LiveWindowPreview
+        // and trigger its onDisappear
+        if let hostingView = window.contentView as? NSHostingView<PreviewContent> {
+             // This is a bit of a hack: by clearing the root view or setting it to something else, 
+             // we ensure the old LiveWindowPreview is destroyed. 
+             // However, NSHostingView.rootView is not optional.
+             // Ideally, we rely on 'window.orderOut' which happens after animation.
+             // To force it earlier, we can check 'shouldKeepWindowOpen' inside PreviewContent?
+             // Or we can just trust onDisappear.
+        }
+
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.15
             window.animator().alphaValue = 0
@@ -100,6 +112,9 @@ class PreviewOverlayWindow: ObservableObject {
             Task { @MainActor in
                 if !self.shouldKeepWindowOpen {
                     window.orderOut(nil)
+                    // Crucial: Set content to nil or empty to force deallocation of the view hierarchy
+                    // This ensures LiveWindowPreview.onDisappear is called if it wasn't already
+                    window.contentView = nil 
                 }
             }
         })

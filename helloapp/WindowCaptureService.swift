@@ -95,6 +95,9 @@ struct WindowCaptureService {
         
         if #available(macOS 14.0, *) {
             // Use SCScreenshotManager for macOS 14+
+            // Important: Use SCStreamConfiguration with 'capture' semantics, not stream.
+            // SCScreenshotManager.captureImage is the correct API to avoid the persistent indicator.
+            
             let filter = SCContentFilter(desktopIndependentWindow: window)
             let config = SCStreamConfiguration()
             config.width = Int(windowFrame.width)
@@ -102,6 +105,10 @@ struct WindowCaptureService {
             config.showsCursor = false
             config.pixelFormat = kCVPixelFormatType_32BGRA
             config.colorSpaceName = CGColorSpace.sRGB
+            
+            // Explicitly set capture related properties to ensure system knows this is a single shot
+            config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+            config.queueDepth = 1
             
             do {
                 let cgImage = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
@@ -112,6 +119,7 @@ struct WindowCaptureService {
         }
         
         // Fallback to SCStream for older macOS or if SCScreenshotManager failed
+        // NOTE: SCStream WILL trigger the purple icon on older macOS.
         if image == nil {
             image = try await captureWithStream(window: window)
         }

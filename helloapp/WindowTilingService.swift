@@ -43,6 +43,8 @@ struct WindowTilingService {
         case .topHalf:
             newFrame = CGRect(x: visibleFrame.minX, y: visibleFrame.minY + visibleFrame.height / 2, width: visibleFrame.width, height: visibleFrame.height / 2)
         case .bottomHalf:
+            // Standard bottom half calculation: y = minY
+            // We may need to offset y slightly if there's a rounding issue or menu bar issue, but standard is minY for bottom in Cocoa
             newFrame = CGRect(x: visibleFrame.minX, y: visibleFrame.minY, width: visibleFrame.width, height: visibleFrame.height / 2)
         case .topLeft:
             newFrame = CGRect(x: visibleFrame.minX, y: visibleFrame.minY + visibleFrame.height / 2, width: visibleFrame.width / 2, height: visibleFrame.height / 2)
@@ -55,6 +57,14 @@ struct WindowTilingService {
         case .fullScreen:
             newFrame = visibleFrame
         }
+        
+        // Round to nearest pixel to avoid sub-pixel gaps in thumbnail rendering
+        newFrame = CGRect(
+            x: round(newFrame.origin.x),
+            y: round(newFrame.origin.y),
+            width: round(newFrame.width),
+            height: round(newFrame.height)
+        )
         
         // 4. Convert to AX coordinates
         // AX coordinates usually have (0,0) at the top-left of the primary screen.
@@ -95,11 +105,23 @@ struct WindowTilingService {
             // --- ATTEMPT 1: AppleScript Strategy ---
             // High success rate for tricky apps (Firefox, etc.) and standard apps alike.
             // Less "flickery" than fighting with AX updates.
+            
+            // NOTE: AppleScript sandbox entitlement "com.apple.security.automation.apple-events" is required
+            // for this to work on sandboxed apps, along with a usage description.
+            // Since we are seeing "-1743: Not authorized to send Apple events", this suggests we either:
+            // 1. Don't have the entitlement/usage description (if sandboxed)
+            // 2. User denied automation permission
+            // We'll try to be robust and skip AppleScript if it fails permission check or if previous attempts failed.
+            
             if !appName.isEmpty {
                 print("WindowTilingService: Attempt 1 - AppleScript Strategy")
                 
+                // Check for automation permission status indirectly (optional, but good practice)
+                // For now, we just try-catch the execution error which we already do.
+                
                 // Activate app to ensure "front window" is correct for AppleScript
                 if let app = NSRunningApplication(processIdentifier: thumbnail.processID) {
+                     // Try activating without full force first to avoid stealing focus aggressively if not needed
                     _ = await AXWindowUtils.activateApp(app)
                     AXUIElementPerformAction(window, kAXRaiseAction as CFString)
                     try? await Task.sleep(nanoseconds: 100_000_000) // Wait for activation
@@ -116,8 +138,11 @@ struct WindowTilingService {
                 if let appleScript = NSAppleScript(source: scriptSource) {
                     var error: NSDictionary?
                     appleScript.executeAndReturnError(&error)
+                    
                     if let error = error {
                         print("WindowTilingService: AppleScript error: \(error)")
+                        // If unauthorized (-1743), we shouldn't rely on AppleScript for this app in future ideally.
+                        // Proceed to next strategy.
                     } else {
                         // Verify
                         try? await Task.sleep(nanoseconds: 100_000_000)

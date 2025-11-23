@@ -10,13 +10,29 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
     private var configuration: SCStreamConfiguration?
     private let windowID: CGWindowID
     private let context = CIContext()
+    private var lastFPS: Int = AppConfig.unfocusedFPS
+    private var isAppHidden: Bool = false
     
     init(windowID: CGWindowID) {
         self.windowID = windowID
         super.init()
+        
+        // Check initial state if possible, or assume visible until notification
+        if NSApp.isHidden {
+            self.isAppHidden = true
+        }
+        
+        NotificationCenter.default.addObserver(self, selector: #selector(handleAppHidden), name: NSApplication.didHideNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleAppUnhidden), name: NSApplication.didUnhideNotification, object: nil)
     }
     
     func startStreaming(fps: Int = AppConfig.unfocusedFPS) async {
+        self.lastFPS = fps
+        
+        if isAppHidden {
+            return
+        }
+        
         // Stop existing stream if any
         if let existingStream = stream {
             try? await existingStream.stopCapture()
@@ -76,6 +92,9 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
     }
     
     func updateFrameRate(fps: Int) {
+        self.lastFPS = fps
+        if isAppHidden { return }
+        
         guard let stream = stream, let config = configuration else { return }
         
         Task {
@@ -87,8 +106,25 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
     func stopStreaming() {
         let streamToStop = stream
         stream = nil // Clear reference immediately
+        configuration = nil // Also clear config
+        
         Task {
-            try? await streamToStop?.stopCapture()
+            if let streamToStop = streamToStop {
+                print("LiveWindowStreamer: Stopping stream for window \(self.windowID)")
+                try? await streamToStop.stopCapture()
+            }
+        }
+    }
+    
+    @objc private func handleAppHidden() {
+        isAppHidden = true
+        stopStreaming()
+    }
+    
+    @objc private func handleAppUnhidden() {
+        isAppHidden = false
+        Task {
+            await startStreaming(fps: lastFPS)
         }
     }
     
@@ -126,7 +162,13 @@ struct LiveWindowPreview: View {
     var body: some View {
         Image(nsImage: streamer.currentFrame ?? initialImage)
             .resizable()
-            .aspectRatio(contentMode: .fit)
+            .ignoresSafeArea()
+            .task {
+                await streamer.startStreaming(fps: isHovered ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
+            }
+            .onChange(of: isHovered) { newValue in
+                streamer.updateFrameRate(fps: newValue ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
+            }
             .onDisappear {
                 streamer.stopStreaming()
             }

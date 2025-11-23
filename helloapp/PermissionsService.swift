@@ -57,6 +57,10 @@ class PermissionsService: ObservableObject {
                 NSWorkspace.shared.open(url)
             }
         }
+        
+        // Also prompt for Automation permissions if needed (AppleScript usage)
+        // There isn't a direct API to trigger the "Automation" prompt other than running a script.
+        // The first time we run AppleScript (in WindowTilingService), macOS should prompt the user.
     }
     
     var allPermissionsGranted: Bool {

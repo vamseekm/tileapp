@@ -12,6 +12,7 @@ class RunningAppsViewModel: ObservableObject {
     @Published var hoveredAppId: String? = nil
 
     @Published var hoveredThumbnail: WindowThumbnail? = nil
+    @Published var isGuiHidden: Bool = false
     
     private var cancellables = Set<AnyCancellable>()
     private var monitorTask: Task<Void, Never>?
@@ -40,7 +41,10 @@ class RunningAppsViewModel: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 500_000_000) // Check every 0.5 seconds
                 if !Task.isCancelled {
-                    await checkForUpdates()
+                    // Skip updates if GUI is hidden and no thumbnail is hovered
+                    if !isGuiHidden || hoveredThumbnail != nil {
+                        await checkForUpdates()
+                    }
                 }
             }
         }
@@ -56,6 +60,17 @@ class RunningAppsViewModel: ObservableObject {
     private func setupObservers() {
         let workspace = NSWorkspace.shared
         let center = workspace.notificationCenter
+        
+        // App Visibility
+        center.publisher(for: NSApplication.didHideNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.isGuiHidden = true }
+            .store(in: &cancellables)
+            
+        center.publisher(for: NSApplication.didUnhideNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.isGuiHidden = false }
+            .store(in: &cancellables)
         
         // App Launch
         center.publisher(for: NSWorkspace.didLaunchApplicationNotification)
@@ -529,9 +544,32 @@ class RunningAppsViewModel: ObservableObject {
             
             // Refresh thumbnails to show new position/size
             if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
-                // Small delay to allow window to move
-                try? await Task.sleep(nanoseconds: 200_000_000) // 0.2s
-                await refreshThumbnails(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
+                // Retry loop to capture updated frame
+                // Sometimes the window server takes a moment to report the new frame size
+                // or the animation takes longer than expected.
+                for i in 1...3 {
+                    let delay = Double(i) * 0.5 // 0.5s, 1.0s, 1.5s
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    
+                    // Check if frame has actually changed from our current known state
+                    if let currentThumbnails = self.windowThumbnails[app.id],
+                       let currentThumbnail = currentThumbnails.first(where: { $0.id == windowID }) {
+                        
+                         let newThumbnail = try? await WindowCaptureService.captureThumbnail(windowID: windowID, processID: app.processIdentifier)
+                         
+                         if let newThumbnail = newThumbnail,
+                            newThumbnail.windowFrame != currentThumbnail.windowFrame {
+                             // Frame changed! Update and break.
+                             await refreshThumbnails(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
+                             print("RunningAppsViewModel: Captured updated frame on attempt \(i)")
+                             break
+                         } else if i == 3 {
+                             // Last attempt, force update anyway
+                             await refreshThumbnails(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
+                             print("RunningAppsViewModel: Forced update on last attempt")
+                         }
+                    }
+                }
             }
         }
     }

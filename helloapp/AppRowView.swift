@@ -158,12 +158,45 @@ struct ThumbnailButton: View {
     @State private var isHovered = false
     @State private var isCloseHovered = false
     
-    private var screenFrame: CGRect {
-        NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
+    private var primaryScreenHeight: CGFloat {
+        NSScreen.screens.first?.frame.height ?? 1080
+    }
+    
+    private var targetScreenInfo: (frame: CGRect, visibleFrame: CGRect) {
+        let windowCenter = CGPoint(x: thumbnail.windowFrame.midX, y: thumbnail.windowFrame.midY)
+        
+        // Try to find which screen the window is on
+        let screen = NSScreen.screens.first { screen in
+            let cocoaFrame = screen.frame
+            // Convert Cocoa frame to Quartz for comparison with windowCenter
+            // Quartz Y = PrimaryScreenHeight - (Cocoa Y + Cocoa Height)
+            let quartzY = primaryScreenHeight - (cocoaFrame.origin.y + cocoaFrame.height)
+            let quartzFrame = CGRect(
+                x: cocoaFrame.origin.x,
+                y: quartzY,
+                width: cocoaFrame.width,
+                height: cocoaFrame.height
+            )
+            return quartzFrame.contains(windowCenter)
+        } ?? NSScreen.main ?? NSScreen.screens[0]
+        
+        return (screen.frame, screen.visibleFrame)
     }
     
     var body: some View {
-        ZStack {
+        let (screenFrameCocoa, _) = targetScreenInfo
+        
+        // We need Quartz coordinates for the screen frame to properly calculate relative position
+        // of the window frame (which is in Quartz coordinates).
+        let quartzY = primaryScreenHeight - (screenFrameCocoa.origin.y + screenFrameCocoa.height)
+        let screenFrameQuartz = CGRect(
+            x: screenFrameCocoa.origin.x,
+            y: quartzY,
+            width: screenFrameCocoa.width,
+            height: screenFrameCocoa.height
+        )
+        
+        return ZStack {
             // Container representing the screen
             ZStack(alignment: .topLeading) {
                 // Screen Background
@@ -176,24 +209,28 @@ struct ThumbnailButton: View {
                 
                 // Window Preview positioned relatively
                 GeometryReader { geo in
-                    let scale = geo.size.width / screenFrame.width
+                    // Scale based on screen width vs container width
+                    let scale = geo.size.width / screenFrameQuartz.width
                     
-                    LiveWindowPreview(
-                        windowID: thumbnail.id,
-                        initialImage: thumbnail.image,
-                        isHovered: isHovered
-                    )
+                    // Calculate position relative to the specific screen's origin
+                    let relativeX = thumbnail.windowFrame.minX - screenFrameQuartz.minX
+                    let relativeY = thumbnail.windowFrame.minY - screenFrameQuartz.minY
+                    
+                    Image(nsImage: thumbnail.image)
+                        .resizable()
+                        .interpolation(.high)
                     .frame(
-                        width: thumbnail.windowFrame.width * scale,
-                        height: thumbnail.windowFrame.height * scale
+                        width: max(1, ceil(thumbnail.windowFrame.width * scale)),
+                        height: max(1, ceil(thumbnail.windowFrame.height * scale))
                     )
+                    // Position logic: center of the view is placed at (x,y)
                     .position(
-                        x: (thumbnail.windowFrame.minX * scale) + (thumbnail.windowFrame.width * scale / 2),
-                        y: (thumbnail.windowFrame.minY * scale) + (thumbnail.windowFrame.height * scale / 2)
+                        x: (relativeX * scale) + (thumbnail.windowFrame.width * scale / 2),
+                        y: (relativeY * scale) + (thumbnail.windowFrame.height * scale / 2)
                     )
                 }
             }
-            .aspectRatio(screenFrame.size, contentMode: .fit)
+            .aspectRatio(screenFrameCocoa.size, contentMode: .fit)
             .frame(height: 80) // Fixed height for the thumbnail container
             .background(Color.black.opacity(0.1))
             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -212,9 +249,7 @@ struct ThumbnailButton: View {
                         .background(Color.black.opacity(0.6))
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                         .padding(4)
-                        .opacity(isHovered ? 0 : 1) // Hide title when hovered to show options? Or keep it?
-                        // Let's keep it but maybe move it or ensure options don't overlap too much.
-                        // Actually, let's hide it if options are shown, or just overlay options on top.
+                        .opacity(isHovered ? 0 : 1) // Hide title when hovered to show options
                 }
             }
             // Tiling Options Overlay
@@ -320,4 +355,3 @@ struct TileOptionButton: View {
         }
     }
 }
-
