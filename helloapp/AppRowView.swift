@@ -209,7 +209,7 @@ struct ThumbnailButton: View {
                         .background(Color.black.opacity(0.6))
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                         .padding(4)
-                        .opacity(0) 
+ 
                 }
             }
             // Close Button Overlay
