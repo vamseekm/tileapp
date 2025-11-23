@@ -148,14 +148,19 @@ struct LiveWindowPreview: View {
     let windowID: CGWindowID
     let initialImage: NSImage
     let isHovered: Bool
+    let windowFrame: CGRect?
+    let windowTitle: String?
+    
     @StateObject private var streamer: LiveWindowStreamer
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var sideBarService: SideBarService
     
-    init(windowID: CGWindowID, initialImage: NSImage, isHovered: Bool) {
+    init(windowID: CGWindowID, initialImage: NSImage, isHovered: Bool, windowFrame: CGRect? = nil, windowTitle: String? = nil) {
         self.windowID = windowID
         self.initialImage = initialImage
         self.isHovered = isHovered
+        self.windowFrame = windowFrame
+        self.windowTitle = windowTitle
         _streamer = StateObject(wrappedValue: LiveWindowStreamer(windowID: windowID))
     }
     
@@ -163,6 +168,16 @@ struct LiveWindowPreview: View {
         Image(nsImage: streamer.currentFrame ?? initialImage)
             .resizable()
             .ignoresSafeArea()
+            .overlay(alignment: .bottomTrailing) {
+                if let frame = windowFrame {
+                    WindowPositionView(windowFrame: frame, windowTitle: windowTitle)
+                        .frame(width: 140) // Fixed width for mini-map, height auto-scales
+                        .background(Material.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(12)
+                        .shadow(radius: 4)
+                }
+            }
             .task {
                 await streamer.startStreaming(fps: isHovered ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
             }

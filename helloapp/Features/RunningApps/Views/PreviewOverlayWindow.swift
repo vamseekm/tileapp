@@ -165,7 +165,9 @@ private struct PreviewContent: View {
         LiveWindowPreview(
             windowID: thumbnail.id,
             initialImage: thumbnail.image,
-            isHovered: true // Always animate in large preview
+            isHovered: true, // Always animate in large preview
+            windowFrame: thumbnail.windowFrame,
+            windowTitle: thumbnail.windowTitle
         )
         .id(thumbnail.id) // Force recreation of StateObject when window ID changes
         .environmentObject(sideBarService)

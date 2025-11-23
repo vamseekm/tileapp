@@ -14,12 +14,9 @@ struct AXWindowUtils {
     static func activateApp(_ app: NSRunningApplication) async -> Bool {
         print("AXWindowUtils: Activating app \(app.localizedName ?? "")")
         
-        // Try multiple activation methods
-        if #available(macOS 14.0, *) {
-            NSApp.yieldActivation(to: app)
-        } else {
-            app.activate(options: [.activateIgnoringOtherApps])
-        }
+        // Use the forceful activation method (standard for window managers like Rectangle)
+        // We skip yieldActivation for now to ensure we aggressively take focus
+        app.activate(options: [.activateIgnoringOtherApps])
         
         // Wait for it to be active
         for _ in 0..<50 { // Wait up to 0.5 second total
@@ -27,13 +24,9 @@ struct AXWindowUtils {
             try? await Task.sleep(nanoseconds: 10_000_000) // 0.01s
         }
         
-        // Force activate again if needed (aggressive fallback)
+        // Force activate again if needed
         print("AXWindowUtils: Force activating app (fallback)")
-        if #available(macOS 14.0, *) {
-            NSApp.yieldActivation(to: app)
-        } else {
-            app.activate(options: [.activateIgnoringOtherApps])
-        }
+        app.activate(options: [.activateIgnoringOtherApps])
         
         for _ in 0..<20 {
             if app.isActive { return true }

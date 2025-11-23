@@ -100,95 +100,40 @@ struct WindowTilingService {
             print("WindowTilingService: Target Frame (AX): \(targetRect)")
             
             var tilingSuccess = false
-            let appName = NSRunningApplication(processIdentifier: thumbnail.processID)?.localizedName ?? ""
+            // let appName = NSRunningApplication(processIdentifier: thumbnail.processID)?.localizedName ?? ""
             
-            // --- ATTEMPT 1: AppleScript Strategy ---
-            // High success rate for tricky apps (Firefox, etc.) and standard apps alike.
-            // Less "flickery" than fighting with AX updates.
+            // --- ATTEMPT 1: Default Strategy (Direct Set) ---
+            // The "Rectangle" approach: Use standard AX calls (Position & Size).
+            // Fast and standard.
+            print("WindowTilingService: Attempt 1 - Default Strategy (Direct Set)")
             
-            // NOTE: AppleScript sandbox entitlement "com.apple.security.automation.apple-events" is required
-            // for this to work on sandboxed apps, along with a usage description.
-            // Since we are seeing "-1743: Not authorized to send Apple events", this suggests we either:
-            // 1. Don't have the entitlement/usage description (if sandboxed)
-            // 2. User denied automation permission
-            // We'll try to be robust and skip AppleScript if it fails permission check or if previous attempts failed.
-            
-            if !appName.isEmpty {
-                print("WindowTilingService: Attempt 1 - AppleScript Strategy")
+            for i in 0..<5 {
+                // Position BEFORE Size is generally safer for many apps (including Firefox)
+                AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
+                // try? await Task.sleep(nanoseconds: 20_000_000)
+                AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
+                // try? await Task.sleep(nanoseconds: 50_000_000)
                 
-                // Check for automation permission status indirectly (optional, but good practice)
-                // For now, we just try-catch the execution error which we already do.
+                // Re-assert just in case
+                AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
                 
-                // Activate app to ensure "front window" is correct for AppleScript
-                if let app = NSRunningApplication(processIdentifier: thumbnail.processID) {
-                     // Try activating without full force first to avoid stealing focus aggressively if not needed
-                    _ = await AXWindowUtils.activateApp(app)
-                    AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-                    try? await Task.sleep(nanoseconds: 100_000_000) // Wait for activation
-                }
+                try? await Task.sleep(nanoseconds: 20_000_000) // Small pause for window to react
                 
-                let scriptSource = """
-                tell application "\(appName)"
-                    if (count of windows) > 0 then
-                        set bounds of front window to {\(Int(axOrigin.x)), \(Int(axOrigin.y)), \(Int(axOrigin.x + axSize.width)), \(Int(axOrigin.y + axSize.height))}
-                    end if
-                end tell
-                """
-                
-                if let appleScript = NSAppleScript(source: scriptSource) {
-                    var error: NSDictionary?
-                    appleScript.executeAndReturnError(&error)
-                    
-                    if let error = error {
-                        print("WindowTilingService: AppleScript error: \(error)")
-                        // If unauthorized (-1743), we shouldn't rely on AppleScript for this app in future ideally.
-                        // Proceed to next strategy.
-                    } else {
-                        // Verify
-                        try? await Task.sleep(nanoseconds: 100_000_000)
-                        if let currentFrame = AXWindowUtils.getWindowFrame(from: window) {
-                             let diff = AXWindowUtils.calculateFrameDifference(currentFrame, targetRect)
-                             if diff < 50 { // AppleScript might be slightly loose
-                                 print("WindowTilingService: AppleScript tiling successful (diff: \(diff))")
-                                 tilingSuccess = true
-                             }
-                        }
+                if let currentFrame = AXWindowUtils.getWindowFrame(from: window) {
+                    let diff = AXWindowUtils.calculateFrameDifference(currentFrame, targetRect)
+                    if diff < 20 {
+                        print("WindowTilingService: Default Strategy Successful on iter \(i)")
+                        tilingSuccess = true
+                        break
                     }
                 }
             }
             
-            // --- ATTEMPT 2: Default Strategy (Direct Set) ---
-            // Classic Position-then-Size approach.
-            // Fast and works for most standard apps if AppleScript failed or wasn't applicable.
-            if !tilingSuccess {
-                print("WindowTilingService: Attempt 1 failed. Trying Default Strategy (Direct Set)...")
-                
-                for i in 0..<5 {
-                    // Position BEFORE Size is generally safer for many apps (including Firefox)
-                    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
-                    try? await Task.sleep(nanoseconds: 20_000_000)
-                    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
-                    try? await Task.sleep(nanoseconds: 50_000_000)
-                    
-                    // Re-assert just in case
-                    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
-                    
-                    if let currentFrame = AXWindowUtils.getWindowFrame(from: window) {
-                        let diff = AXWindowUtils.calculateFrameDifference(currentFrame, targetRect)
-                        if diff < 20 {
-                            print("WindowTilingService: Default Strategy Successful on iter \(i)")
-                            tilingSuccess = true
-                            break
-                        }
-                    }
-                }
-            }
-            
-            // --- ATTEMPT 3: Sophisticated Shrink-Move-Expand (AX) ---
+            // --- ATTEMPT 2: Sophisticated Shrink-Move-Expand (AX) ---
             // Logic: Resize to smallest -> Move -> Resize to target.
             // Helpful for windows that are too large to move to the target position without hitting screen edges.
             if !tilingSuccess {
-                print("WindowTilingService: Attempt 2 failed. Trying Shrink-Move-Expand Strategy...")
+                print("WindowTilingService: Attempt 1 failed. Trying Shrink-Move-Expand Strategy...")
                 
                 // Step 1: Shrink
                 print("WindowTilingService: Step 1 - Shrinking...")
@@ -220,7 +165,7 @@ struct WindowTilingService {
                 
                 if let currentFrame = AXWindowUtils.getWindowFrame(from: window) {
                     let diff = AXWindowUtils.calculateFrameDifference(currentFrame, targetRect)
-                    print("WindowTilingService: Attempt 3 Result - Diff: \(diff)")
+                    print("WindowTilingService: Attempt 2 Result - Diff: \(diff)")
                     if diff < 20 { tilingSuccess = true }
                 }
             }
