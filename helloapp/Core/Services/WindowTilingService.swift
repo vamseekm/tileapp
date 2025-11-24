@@ -43,8 +43,6 @@ struct WindowTilingService {
         case .topHalf:
             newFrame = CGRect(x: visibleFrame.minX, y: visibleFrame.minY + visibleFrame.height / 2, width: visibleFrame.width, height: visibleFrame.height / 2)
         case .bottomHalf:
-            // Standard bottom half calculation: y = minY
-            // We may need to offset y slightly if there's a rounding issue or menu bar issue, but standard is minY for bottom in Cocoa
             newFrame = CGRect(x: visibleFrame.minX, y: visibleFrame.minY, width: visibleFrame.width, height: visibleFrame.height / 2)
         case .topLeft:
             newFrame = CGRect(x: visibleFrame.minX, y: visibleFrame.minY + visibleFrame.height / 2, width: visibleFrame.width / 2, height: visibleFrame.height / 2)
@@ -58,7 +56,7 @@ struct WindowTilingService {
             newFrame = visibleFrame
         }
         
-        // Round to nearest pixel to avoid sub-pixel gaps in thumbnail rendering
+        // Round to nearest pixel
         newFrame = CGRect(
             x: round(newFrame.origin.x),
             y: round(newFrame.origin.y),
@@ -67,18 +65,13 @@ struct WindowTilingService {
         )
         
         // 4. Convert to AX coordinates
-        // AX coordinates usually have (0,0) at the top-left of the primary screen.
-        // Cocoa coordinates have (0,0) at the bottom-left of the primary screen.
-        
         let primaryScreenHeight = NSScreen.screens[0].frame.height
-        
-        // AX Y = PrimaryScreenHeight - (Cocoa Y + Cocoa Height)
         let axY = primaryScreenHeight - (newFrame.origin.y + newFrame.height)
         let axOrigin = CGPoint(x: newFrame.origin.x, y: axY)
         let axSize = newFrame.size
         let targetRect = CGRect(origin: axOrigin, size: axSize)
         
-        // 5. Apply Changes
+        // 5. Apply Changes (Rectangle Strategy)
         var position = axOrigin
         var size = axSize
         
@@ -91,94 +84,55 @@ struct WindowTilingService {
                let fullScreen = fullScreenRef as? Bool, fullScreen {
                 print("WindowTilingService: Window is in native fullscreen, exiting...")
                 AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanFalse)
-                try? await Task.sleep(nanoseconds: 500_000_000) // Wait for animation
+                try? await Task.sleep(nanoseconds: 500_000_000)
             }
             
-            // 5b. Apply Frame Strategy
-            // We try multiple strategies to handle different app behaviors (e.g. Firefox, stubborn windows).
+            // 5b. Handle AXEnhancedUserInterface
+            // Rectangle disables this before moving/resizing to prevent animations/constraints
+            var enhancedUI: Bool? = nil
+            let appElement = AXUIElementCreateApplication(thumbnail.processID)
+            if let currentEnhancedUI = AXWindowUtils.getEnhancedUserInterface(appElement: appElement) {
+                enhancedUI = currentEnhancedUI
+                if currentEnhancedUI {
+                    print("WindowTilingService: Disabling AXEnhancedUserInterface")
+                    AXWindowUtils.setEnhancedUserInterface(appElement: appElement, value: false)
+                }
+            }
             
-            print("WindowTilingService: Target Frame (AX): \(targetRect)")
+            // 5c. Apply Frame Strategy: Size -> Position -> Size
+            // Rectangle does this to handle different displays and constraints better
+            print("WindowTilingService: Applying Rectangle Strategy (Size -> Position -> Size)")
             
-            var tilingSuccess = false
-            // let appName = NSRunningApplication(processIdentifier: thumbnail.processID)?.localizedName ?? ""
-            
-            // --- ATTEMPT 1: Default Strategy (Direct Set) ---
-            // The "Rectangle" approach: Use standard AX calls (Position & Size).
-            // Fast and standard.
-            print("WindowTilingService: Attempt 1 - Default Strategy (Direct Set)")
-            
-            for i in 0..<5 {
-                // Position BEFORE Size is generally safer for many apps (including Firefox)
-                AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
-                // try? await Task.sleep(nanoseconds: 20_000_000)
+            for i in 0..<3 {
+                // 1. Size
                 AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
-                // try? await Task.sleep(nanoseconds: 50_000_000)
                 
-                // Re-assert just in case
+                // 2. Position
                 AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
                 
-                try? await Task.sleep(nanoseconds: 20_000_000) // Small pause for window to react
+                // 3. Size (again, to enforce)
+                AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
                 
+                try? await Task.sleep(nanoseconds: 20_000_000)
+                
+                // Check if close enough
                 if let currentFrame = AXWindowUtils.getWindowFrame(from: window) {
                     let diff = AXWindowUtils.calculateFrameDifference(currentFrame, targetRect)
                     if diff < 20 {
-                        print("WindowTilingService: Default Strategy Successful on iter \(i)")
-                        tilingSuccess = true
+                        print("WindowTilingService: Strategy Successful on iter \(i)")
                         break
                     }
                 }
             }
             
-            // --- ATTEMPT 2: Sophisticated Shrink-Move-Expand (AX) ---
-            // Logic: Resize to smallest -> Move -> Resize to target.
-            // Helpful for windows that are too large to move to the target position without hitting screen edges.
-            if !tilingSuccess {
-                print("WindowTilingService: Attempt 1 failed. Trying Shrink-Move-Expand Strategy...")
-                
-                // Step 1: Shrink
-                print("WindowTilingService: Step 1 - Shrinking...")
-                var smallSize = CGSize(width: 100, height: 100)
-                if let smallSizeValue = AXValueCreate(.cgSize, &smallSize) {
-                    for _ in 0..<5 {
-                        AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, smallSizeValue)
-                        try? await Task.sleep(nanoseconds: 20_000_000)
-                    }
-                }
-                
-                // Step 2: Move
-                print("WindowTilingService: Step 2 - Moving to \(axOrigin)...")
-                for _ in 0..<10 {
-                    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
-                    try? await Task.sleep(nanoseconds: 20_000_000)
-                }
-                
-                // Step 3: Expand
-                print("WindowTilingService: Step 3 - Expanding to \(axSize)...")
-                for _ in 0..<10 {
-                    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
-                    try? await Task.sleep(nanoseconds: 20_000_000)
-                }
-                
-                // Verification
-                AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue) // Final position re-assert
-                try? await Task.sleep(nanoseconds: 50_000_000)
-                
-                if let currentFrame = AXWindowUtils.getWindowFrame(from: window) {
-                    let diff = AXWindowUtils.calculateFrameDifference(currentFrame, targetRect)
-                    print("WindowTilingService: Attempt 2 Result - Diff: \(diff)")
-                    if diff < 20 { tilingSuccess = true }
-                }
-            }
-            
-            if !tilingSuccess {
-                 print("WindowTilingService: All tiling attempts failed.")
+            // 5d. Restore AXEnhancedUserInterface
+            if let originalEnhancedUI = enhancedUI, originalEnhancedUI {
+                print("WindowTilingService: Restoring AXEnhancedUserInterface")
+                AXWindowUtils.setEnhancedUserInterface(appElement: appElement, value: true)
             }
             
             // Ensure it's focused
-            // Use the direct window element we already have
-            // Wait a brief moment for the window to settle after move/resize
-            try? await Task.sleep(nanoseconds: 100_000_000) // 0.1s
-            
+            try? await Task.sleep(nanoseconds: 100_000_000)
             await WindowFocusService.focusWindow(window, processID: thumbnail.processID)
         }
     }

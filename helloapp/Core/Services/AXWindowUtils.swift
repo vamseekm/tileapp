@@ -139,4 +139,20 @@ struct AXWindowUtils {
         let sizeDiff = abs(frame1.width - frame2.width) + abs(frame1.height - frame2.height)
         return Double(posDiff + sizeDiff)
     }
+    
+    // MARK: - Enhanced User Interface
+    
+    static func getEnhancedUserInterface(appElement: AXUIElement) -> Bool? {
+        var valueRef: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, &valueRef)
+        if result == .success, let value = valueRef as? Bool {
+            return value
+        }
+        return nil
+    }
+    
+    static func setEnhancedUserInterface(appElement: AXUIElement, value: Bool) {
+        let valueRef = value ? kCFBooleanTrue : kCFBooleanFalse
+        AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, valueRef!)
+    }
 }
