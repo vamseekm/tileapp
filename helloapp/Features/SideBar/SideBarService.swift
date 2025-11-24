@@ -80,6 +80,7 @@ class SideBarService: ObservableObject {
     func showSideBar() {
         guard !isIntroAnimationActive else { return }
         isVisible = true
+        triggerWindow?.hide() // Smoothly hide trigger
     }
     
     func hideSideBar() {
@@ -98,12 +99,14 @@ class SideBarService: ObservableObject {
         
         if isHoveringSideBar {
             isVisible = true
+            triggerWindow?.hide() // Hide trigger when sidebar is interacted with
         } else {
             // Schedule a delayed hide
             let workItem = DispatchWorkItem { [weak self] in
                 guard let self = self else { return }
                 if !self.isHoveringSideBar {
                     self.isVisible = false
+                    self.triggerWindow?.show() // Show trigger when sidebar hides
                 }
             }
             
