@@ -26,7 +26,7 @@ class EdgeTriggerWindow: NSWindow {
         // Use system accent color or high contrast color based on appearance
         // Using systemGray provides decent contrast in both light/dark modes without being too distracting,
         // or we can use a semantic color like separatorColor or quaternaryLabelColor.
-        self.backgroundColor = NSColor.systemGray.withAlphaComponent(0.5)
+        self.backgroundColor = .clear
         self.isOpaque = false
         self.hasShadow = false
         self.level = .floating // Above normal windows
@@ -34,7 +34,21 @@ class EdgeTriggerWindow: NSWindow {
         self.ignoresMouseEvents = false // Must receive mouse events
         
         self.contentView = NSView()
+        self.contentView?.wantsLayer = true
+        self.contentView?.layer?.backgroundColor = NSColor.systemGray.withAlphaComponent(0.5).cgColor
         
+        updateFrame()
+        
+        // Listen for display changes
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screenParametersDidChange),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+    }
+    
+    @objc private func screenParametersDidChange() {
         updateFrame()
     }
     
@@ -42,7 +56,7 @@ class EdgeTriggerWindow: NSWindow {
         guard let screen = NSScreen.main else { return }
         
         let width: CGFloat = 6
-        let height: CGFloat = 300 // Taller hit area
+        let height: CGFloat = screen.frame.height * 0.6
         let x: CGFloat
         
         switch sideBarService.position {
@@ -58,26 +72,10 @@ class EdgeTriggerWindow: NSWindow {
         self.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
         
         // Rounded corners logic
-        // We want the side touching the screen edge to be flat, and the inner side to be rounded.
-        // Since maskedCorners is a CALayer property, we can use it here.
+        // We want the window to have full rounded corners (pill shape).
         
         self.contentView?.wantsLayer = true
-        self.contentView?.layer?.cornerRadius = width
-        
-        if #available(macOS 11.0, *) {
-            switch sideBarService.position {
-            case .left:
-                // Flat left side, rounded right side
-                self.contentView?.layer?.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
-            case .right:
-                // Flat right side, rounded left side
-                self.contentView?.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
-            }
-        } else {
-            // Fallback for older macOS if needed, though 11.0+ is standard for modern apps
-            self.contentView?.layer?.cornerRadius = width / 2
-        }
-        
+        self.contentView?.layer?.cornerRadius = width / 2
         self.contentView?.layer?.masksToBounds = true
         
         updateTrackingArea()
@@ -94,6 +92,7 @@ class EdgeTriggerWindow: NSWindow {
     }
     
     func show() {
+        updateFrame()
         self.alphaValue = 0
         self.orderFront(nil)
         NSAnimationContext.runAnimationGroup({ context in
@@ -112,23 +111,59 @@ class EdgeTriggerWindow: NSWindow {
         
         let area = NSTrackingArea(
             rect: contentView.bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .assumeInside],
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .assumeInside],
             owner: self,
             userInfo: nil
         )
         
         contentView.addTrackingArea(area)
         self.trackingArea = area
+        
+        // Manually check if mouse is already inside
+        if let window = self.contentView?.window {
+            let mouseLocation = window.mouseLocationOutsideOfEventStream
+            let convertedLocation = contentView.convert(mouseLocation, from: nil)
+            if contentView.bounds.contains(convertedLocation) {
+                self.checkTrigger()
+            }
+        }
     }
     
     override func mouseEntered(with event: NSEvent) {
+        checkTrigger()
+    }
+    
+    override func mouseMoved(with event: NSEvent) {
+        checkTrigger()
+    }
+    
+    private func checkTrigger() {
         // Trigger visibility in service with a delay
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self = self else { return }
-            // Verify mouse is still in the tracking area
-            // We use NSEvent.mouseLocation which is in screen coordinates
+            
+            // Robust check: Is the mouse near the active edge?
+            // We check proximity to the screen edge rather than just "inside the window frame"
+            // because fast movements or exact edge pixels might be tricky with simple bounds checks.
             let location = NSEvent.mouseLocation
-            if self.frame.contains(location) {
+            guard let screen = self.screen ?? NSScreen.main else { return }
+            
+            let edgeThreshold: CGFloat = 20.0 // Allow some slop
+            var isAtEdge = false
+            
+            switch self.sideBarService.position {
+            case .left:
+                isAtEdge = location.x <= (screen.frame.minX + edgeThreshold)
+            case .right:
+                isAtEdge = location.x >= (screen.frame.maxX - edgeThreshold)
+            }
+            
+            // Also check vertical bounds to ensure we are roughly over the trigger area
+            let verticalPadding: CGFloat = 50.0 // Allow being slightly above/below the visual pill
+            let isVerticallyAligned = location.y >= (self.frame.minY - verticalPadding) &&
+                                      location.y <= (self.frame.maxY + verticalPadding)
+            
+            if isAtEdge && isVerticallyAligned {
                 self.sideBarService.showSideBar()
             }
         }
