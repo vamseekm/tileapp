@@ -338,6 +338,20 @@ class RunningAppsViewModel: ObservableObject {
             await updateWindowThumbnailsAsync(for: existingApp, newWindowIDs: windowIDs, forceRefresh: forceRefresh)
         }
     }
+    
+    @MainActor
+    private func refreshThumbnailsAnimated(for app: NSRunningApplication, forceRefresh: Bool = false) async {
+        guard let bundleID = app.bundleIdentifier,
+              let existingApp = runningApps.first(where: { $0.bundleIdentifier == bundleID }) else { return }
+              
+        let windowIDs = WindowDetectionService.getSortedWindowIDs(for: app.processIdentifier)
+        
+        if windowIDs.isEmpty {
+            await updateWindowThumbnailsAsyncAnimated(for: existingApp, newWindowIDs: [])
+        } else {
+            await updateWindowThumbnailsAsyncAnimated(for: existingApp, newWindowIDs: windowIDs, forceRefresh: forceRefresh)
+        }
+    }
 
     @MainActor
     private func updateWindowThumbnailsAsync(for app: RunningApp, newWindowIDs: [CGWindowID], forceRefresh: Bool = false) async {
@@ -412,6 +426,93 @@ class RunningAppsViewModel: ObservableObject {
                         
                         if changed {
                             self.windowThumbnails[app.id] = currentList
+                            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
+                        }
+                    }
+                } catch {
+                    print("RunningAppsViewModel: Failed to batch refresh windows: \(error)")
+                }
+            }
+        }
+    }
+    
+    @MainActor
+    private func updateWindowThumbnailsAsyncAnimated(for app: RunningApp, newWindowIDs: [CGWindowID], forceRefresh: Bool = false) async {
+        var currentThumbnails = windowThumbnails[app.id] ?? []
+        let currentWindowIDs = Set(currentThumbnails.map { $0.id })
+        let newWindowIDSet = Set(newWindowIDs)
+        
+        // 1. Remove thumbnails for closed windows
+        currentThumbnails.removeAll { !newWindowIDSet.contains($0.id) }
+        
+        // 2. Find new windows to capture
+        let addedWindowIDs = newWindowIDSet.subtracting(currentWindowIDs)
+        
+        // Update state with removed windows immediately with animation
+        if !addedWindowIDs.isEmpty || currentThumbnails.count != (windowThumbnails[app.id]?.count ?? 0) {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                self.windowThumbnails[app.id] = currentThumbnails
+                self.recalculateMaxThumbnails()
+            }
+            await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentThumbnails)
+        }
+        
+        // 3. Capture new thumbnails in batch
+        if !addedWindowIDs.isEmpty {
+            do {
+                let newThumbnails = try await WindowCaptureService.captureThumbnails(
+                    windowIDs: Array(addedWindowIDs),
+                    processID: app.processIdentifier
+                )
+                
+                if !newThumbnails.isEmpty {
+                    if var currentList = self.windowThumbnails[app.id] {
+                        // Merge unique
+                        for thumbnail in newThumbnails {
+                            if !currentList.contains(where: { $0.id == thumbnail.id }) {
+                                currentList.append(thumbnail)
+                            }
+                        }
+                        
+                        // Sort using helper
+                        let sortedList = sortThumbnailsByZOrderAndReturn(thumbnails: currentList, orderedIDs: newWindowIDs, app: app)
+                        
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            self.windowThumbnails[app.id] = sortedList
+                            self.recalculateMaxThumbnails()
+                        }
+                        
+                        await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: sortedList)
+                    }
+                }
+            } catch {
+                print("RunningAppsViewModel: Failed to batch capture new windows: \(error)")
+            }
+        }
+        
+        // 4. If forceRefresh is true, batch refresh existing thumbnails
+        if forceRefresh {
+            let existingWindowIDs = Array(newWindowIDSet.intersection(currentWindowIDs))
+            if !existingWindowIDs.isEmpty {
+                do {
+                    let refreshedThumbnails = try await WindowCaptureService.captureThumbnails(
+                        windowIDs: existingWindowIDs,
+                        processID: app.processIdentifier
+                    )
+                    
+                    if var currentList = self.windowThumbnails[app.id] {
+                        var changed = false
+                        for refreshed in refreshedThumbnails {
+                            if let index = currentList.firstIndex(where: { $0.id == refreshed.id }) {
+                                currentList[index] = refreshed
+                                changed = true
+                            }
+                        }
+                        
+                        if changed {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                self.windowThumbnails[app.id] = currentList
+                            }
                             await ThumbnailCacheService.shared.saveThumbnails(for: app.id, thumbnails: currentList)
                         }
                     }
@@ -579,12 +680,12 @@ class RunningAppsViewModel: ObservableObject {
                          if let newThumbnail = newThumbnail,
                             newThumbnail.windowFrame != currentThumbnail.windowFrame {
                              // Frame changed! Update and break.
-                             await refreshThumbnails(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
+                             await refreshThumbnailsAnimated(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
                              print("RunningAppsViewModel: Captured updated frame on attempt \(i)")
                              break
                          } else if i == 3 {
                              // Last attempt, force update anyway
-                             await refreshThumbnails(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
+                             await refreshThumbnailsAnimated(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
                              print("RunningAppsViewModel: Forced update on last attempt")
                          }
                     }
@@ -637,6 +738,24 @@ class RunningAppsViewModel: ObservableObject {
             
             windowThumbnails[appID] = thumbnails
         }
+    }
+    
+    private func sortThumbnailsByZOrderAndReturn(thumbnails: [WindowThumbnail], orderedIDs: [CGWindowID], app: RunningApp) -> [WindowThumbnail] {
+        var sortedThumbnails = thumbnails
+        
+        sortedThumbnails.sort { (t1, t2) -> Bool in
+            let idx1 = orderedIDs.firstIndex(of: t1.id) ?? Int.max
+            let idx2 = orderedIDs.firstIndex(of: t2.id) ?? Int.max
+            return idx1 < idx2
+        }
+        
+        // Update timestamps to match Z-order
+        let appLastAccessed = app.lastAccessed
+        for i in 0..<sortedThumbnails.count {
+            sortedThumbnails[i].lastAccessed = appLastAccessed.addingTimeInterval(-Double(i) * 0.01)
+        }
+        
+        return sortedThumbnails
     }
 }
 

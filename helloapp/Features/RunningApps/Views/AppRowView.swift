@@ -75,6 +75,7 @@ struct AppRowView: View {
                         hoveredWindowTitle: $localHoveredTitle,
                         hoveredThumbnail: $hoveredThumbnail
                     )
+                    .id(thumbs.map { $0.id })
                     .transition(.opacity)
                     
                 case .empty:
@@ -85,6 +86,7 @@ struct AppRowView: View {
                         .transition(.opacity)
                 }
             }
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: thumbnails?.map { $0.windowFrame } ?? [])
         }
     }
 }

@@ -11,23 +11,38 @@ struct ThumbnailGridView: View {
     
     var body: some View {
         GeometryReader { geometry in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(thumbnails) { thumbnail in
-                        ThumbnailButton(
-                            thumbnail: thumbnail,
-                            onThumbnailClick: onThumbnailClick,
-                            onCloseWindow: onCloseWindow,
-                            onTileWindow: onTileWindow,
-                            hoveredWindowTitle: $hoveredWindowTitle,
-                            hoveredThumbnail: $hoveredThumbnail
-                        )
-                        .transition(.opacity.combined(with: .scale))
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(thumbnails) { thumbnail in
+                            ThumbnailButton(
+                                thumbnail: thumbnail,
+                                onThumbnailClick: onThumbnailClick,
+                                onCloseWindow: onCloseWindow,
+                                onTileWindow: onTileWindow,
+                                hoveredWindowTitle: $hoveredWindowTitle,
+                                hoveredThumbnail: $hoveredThumbnail
+                            )
+                            .id(thumbnail.id)
+                            .transition(.asymmetric(
+                                insertion: .opacity.combined(with: .scale),
+                                removal: .opacity.combined(with: .scale)
+                            ))
+                        }
+                    }
+                    .animation(.spring(response: 0.3, dampingFraction: 0.7), value: thumbnails.map { $0.id })
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: geometry.size.width, alignment: sideBarService.position == .right ? .trailing : .leading)
+                }
+                .onChange(of: thumbnails.map { "\($0.id)-\($0.windowFrame.origin.x)-\($0.windowFrame.origin.y)-\($0.windowFrame.width)-\($0.windowFrame.height)" }) { _, _ in
+                    // Scroll to show the first (most recent) thumbnail after updates
+                    if let firstThumbnail = thumbnails.first {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            proxy.scrollTo(firstThumbnail.id, anchor: sideBarService.position == .right ? .trailing : .leading)
+                        }
                     }
                 }
-                .padding(.vertical, 6)
-                .padding(.horizontal, 6)
-                .frame(minWidth: geometry.size.width, alignment: sideBarService.position == .right ? .trailing : .leading)
             }
         }
         .frame(height: 92)
