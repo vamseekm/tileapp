@@ -3,6 +3,7 @@ import SwiftUI
 struct AppIconView: View {
     let icon: NSImage?
     let app: RunningApp?
+    var onDragStarted: (() -> Void)? = nil
     @State private var isHovered = false
     @State private var isPressed = false
     @State private var showContextMenu = false
@@ -40,17 +41,24 @@ struct AppIconView: View {
                 isHovered = hovering
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    if !isPressed {
+        .gesture(
+            TapGesture()
+                .onEnded { _ in
+                    // Press feedback on tap
+                    withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
                         isPressed = true
                     }
-                }
-                .onEnded { _ in
-                    isPressed = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
+                            isPressed = false
+                        }
+                    }
                 }
         )
+        .onDrag {
+            onDragStarted?()
+            return NSItemProvider(object: (app?.id ?? "") as NSString)
+        }
         .contextMenu {
             if let app = app,
                let runningApp = NSRunningApplication(processIdentifier: app.processIdentifier) {

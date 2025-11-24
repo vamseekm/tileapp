@@ -16,6 +16,10 @@ class RunningAppsViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var monitorTask: Task<Void, Never>?
     
+    private var sortByLastAccessed: Bool {
+        AppSettings.shared.sortByLastAccessed
+    }
+    
     // MARK: - Private Helpers
     
     private func recalculateMaxThumbnails() {
@@ -389,11 +393,13 @@ class RunningAppsViewModel: ObservableObject {
     
     @MainActor
     private func updateThumbnailsList(for appID: String, thumbnails: [WindowThumbnail], animated: Bool) {
-        // STRICT SORTING: Always sort by lastAccessed descending
         var sorted = thumbnails
-        sorted.sort { lhs, rhs in
-            // Use a small epsilon for float comparison safety, though Date is precise enough usually
-            return lhs.lastAccessed > rhs.lastAccessed
+        
+        // Only sort by lastAccessed if the setting is enabled
+        if sortByLastAccessed {
+            sorted.sort { lhs, rhs in
+                return lhs.lastAccessed > rhs.lastAccessed
+            }
         }
         
         if animated {
@@ -404,6 +410,16 @@ class RunningAppsViewModel: ObservableObject {
         } else {
             self.windowThumbnails[appID] = sorted
             self.recalculateMaxThumbnails()
+        }
+        
+        // Sync hoveredThumbnail if it was updated (e.g., after tiling)
+        if let currentHovered = hoveredThumbnail,
+           let updatedThumbnail = sorted.first(where: { $0.id == currentHovered.id }) {
+            // Only update if frame or image changed
+            if currentHovered.windowFrame != updatedThumbnail.windowFrame ||
+               currentHovered.image !== updatedThumbnail.image {
+                self.hoveredThumbnail = updatedThumbnail
+            }
         }
         
         Task {
@@ -513,6 +529,49 @@ class RunningAppsViewModel: ObservableObject {
     }
     
     private func sortRunningApps() {
-        runningApps.sort { $0.lastAccessed > $1.lastAccessed }
+        if sortByLastAccessed {
+            runningApps.sort { $0.lastAccessed > $1.lastAccessed }
+        } else {
+            // Apply custom order if available
+            let customOrder = AppSettings.shared.customAppOrder
+            if !customOrder.isEmpty {
+                runningApps.sort { app1, app2 in
+                    let index1 = customOrder.firstIndex(of: app1.id) ?? Int.max
+                    let index2 = customOrder.firstIndex(of: app2.id) ?? Int.max
+                    return index1 < index2
+                }
+            }
+        }
+    }
+    
+    // MARK: - Drag and Drop Reordering
+    
+    @MainActor
+    func moveApp(from source: IndexSet, to destination: Int) {
+        // Only allow manual reordering when sortByLastAccessed is disabled
+        guard !sortByLastAccessed else { return }
+        
+        runningApps.move(fromOffsets: source, toOffset: destination)
+        
+        // Save the new order
+        let newOrder = runningApps.map { $0.id }
+        AppSettings.shared.customAppOrder = newOrder
+    }
+    
+    @MainActor
+    func moveApp(fromId: String, toId: String) {
+        // Only allow manual reordering when sortByLastAccessed is disabled
+        guard !sortByLastAccessed else { return }
+        
+        guard let fromIndex = runningApps.firstIndex(where: { $0.id == fromId }),
+              let toIndex = runningApps.firstIndex(where: { $0.id == toId }) else { return }
+        
+        let app = runningApps.remove(at: fromIndex)
+        let adjustedIndex = fromIndex < toIndex ? toIndex : toIndex
+        runningApps.insert(app, at: adjustedIndex)
+        
+        // Save the new order
+        let newOrder = runningApps.map { $0.id }
+        AppSettings.shared.customAppOrder = newOrder
     }
 }

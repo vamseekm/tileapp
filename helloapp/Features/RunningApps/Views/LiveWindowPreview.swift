@@ -12,6 +12,7 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
     private let context = CIContext()
     private var lastFPS: Int = AppConfig.unfocusedFPS
     private var isAppHidden: Bool = false
+    private var lastCapturedSize: CGSize = .zero
     
     init(windowID: CGWindowID) {
         self.windowID = windowID
@@ -36,6 +37,7 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
         // Stop existing stream if any
         if let existingStream = stream {
             try? await existingStream.stopCapture()
+            self.stream = nil
         }
         
         do {
@@ -70,6 +72,9 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
                 targetHeight = Int(thumbHeight)
             }
             
+            // Store the captured size for change detection
+            lastCapturedSize = CGSize(width: targetWidth, height: targetHeight)
+            
             config.width = targetWidth
             config.height = targetHeight
             config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
@@ -88,6 +93,33 @@ class LiveWindowStreamer: NSObject, ObservableObject, SCStreamOutput {
             
         } catch {
             print("Failed to start live stream: \(error)")
+        }
+    }
+    
+    /// Restarts streaming if the window frame has changed significantly
+    func handleWindowFrameChange(newFrame: CGRect) async {
+        let isHighQuality = lastFPS >= AppConfig.focusedFPS
+        
+        let expectedWidth: CGFloat
+        let expectedHeight: CGFloat
+        
+        if isHighQuality {
+            expectedWidth = newFrame.width
+            expectedHeight = newFrame.height
+        } else {
+            let thumbHeight: CGFloat = 300
+            let aspectRatio = newFrame.width / newFrame.height
+            expectedWidth = thumbHeight * aspectRatio
+            expectedHeight = thumbHeight
+        }
+        
+        // Check if size changed significantly (more than 10% difference)
+        let widthDiff = abs(expectedWidth - lastCapturedSize.width) / max(lastCapturedSize.width, 1)
+        let heightDiff = abs(expectedHeight - lastCapturedSize.height) / max(lastCapturedSize.height, 1)
+        
+        if widthDiff > 0.1 || heightDiff > 0.1 {
+            print("LiveWindowStreamer: Window frame changed significantly, restarting stream")
+            await startStreaming(fps: lastFPS)
         }
     }
     
@@ -208,6 +240,14 @@ struct LiveWindowPreview: View {
         }
         .onChange(of: isHovered) { _, newValue in
             streamer.updateFrameRate(fps: newValue ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
+        }
+        .onChange(of: windowFrame) { _, newFrame in
+            // Restart stream if window frame changed significantly (e.g., after tiling)
+            if let newFrame = newFrame {
+                Task {
+                    await streamer.handleWindowFrameChange(newFrame: newFrame)
+                }
+            }
         }
         .onChange(of: streamer.currentFrame) { _, newFrame in
             // Keep smooth frame updates

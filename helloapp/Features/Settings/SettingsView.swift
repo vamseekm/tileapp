@@ -1,14 +1,20 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @ObservedObject private var settings = AppSettings.shared
+    
     var body: some View {
-        VStack {
-            Text("Settings")
-                .font(.title)
-                .padding()
-            Text("Blank Settings Window")
-                .foregroundStyle(.secondary)
+        Form {
+            Section {
+                Toggle("Sort by last accessed time", isOn: $settings.sortByLastAccessed)
+            } header: {
+                Text("Sorting")
+            } footer: {
+                Text("When enabled, apps and windows are sorted by most recently accessed. When disabled, they maintain their original order.")
+                    .foregroundStyle(.secondary)
+            }
         }
+        .formStyle(.grouped)
         .frame(width: 400, height: 300)
     }
 }

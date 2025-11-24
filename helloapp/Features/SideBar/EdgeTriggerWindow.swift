@@ -173,3 +173,4 @@ class EdgeTriggerWindow: NSWindow {
     // via onHover. This trigger just "wakes it up".
 }
 
+

@@ -8,6 +8,7 @@ struct AppRowView: View {
     let onThumbnailClick: (CGWindowID) -> Void
     let onCloseWindow: (CGWindowID) -> Void
     let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void
+    var onDragStarted: (() -> Void)? = nil
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
     @EnvironmentObject var sideBarService: SideBarService
@@ -72,7 +73,7 @@ struct AppRowView: View {
     }
     
     private var iconView: some View {
-        AppIconView(icon: app.icon, app: app)
+        AppIconView(icon: app.icon, app: app, onDragStarted: onDragStarted)
             .padding(sideBarService.position == .left ? .leading : .trailing, 0)
     }
     

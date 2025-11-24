@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Combine
+import UniformTypeIdentifiers
 
 struct RunningAppsScreen: View {
     @StateObject private var viewModel = RunningAppsViewModel()
@@ -11,6 +12,7 @@ struct RunningAppsScreen: View {
     @State private var hostWindow: NSWindow?
     @State private var isInteractionEnabled: Bool = false
     @State private var hasAppeared: Bool = false
+    @State private var draggingAppId: String? = nil
     
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -30,6 +32,9 @@ struct RunningAppsScreen: View {
                             onTileWindow: { windowID, position in
                                 viewModel.tileWindow(windowID: windowID, position: position)
                             },
+                            onDragStarted: {
+                                self.draggingAppId = app.id
+                            },
                             hoveredWindowTitle: $viewModel.hoveredWindowTitle,
                             hoveredThumbnail: $viewModel.hoveredThumbnail
                         )
@@ -45,6 +50,12 @@ struct RunningAppsScreen: View {
                             }
                         }
                         .allowsHitTesting(isInteractionEnabled)
+                        .opacity(draggingAppId == app.id ? 0.5 : 1.0)
+                        .onDrop(of: [UTType.text], delegate: AppDropDelegate(
+                            appId: app.id,
+                            viewModel: viewModel,
+                            draggingAppId: $draggingAppId
+                        ))
                         .transition(
                             .asymmetric(
                                 insertion: .opacity
@@ -215,4 +226,45 @@ struct RunningAppsScreen: View {
 #Preview {
     RunningAppsScreen()
         .environmentObject(SideBarService())
+}
+
+// MARK: - Drop Delegate for App Reordering
+
+struct AppDropDelegate: DropDelegate {
+    let appId: String
+    let viewModel: RunningAppsViewModel
+    @Binding var draggingAppId: String?
+    
+    func performDrop(info: DropInfo) -> Bool {
+        DispatchQueue.main.async {
+            draggingAppId = nil
+        }
+        return true
+    }
+    
+    func dropEntered(info: DropInfo) {
+        guard let dragging = draggingAppId,
+              dragging != appId,
+              !AppSettings.shared.sortByLastAccessed else { return }
+        
+        withAnimation(AnimationConfig.smoothSpring) {
+            viewModel.moveApp(fromId: dragging, toId: appId)
+        }
+    }
+    
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        // Only allow move if sortByLastAccessed is disabled
+        if AppSettings.shared.sortByLastAccessed {
+            return DropProposal(operation: .forbidden)
+        }
+        return DropProposal(operation: .move)
+    }
+    
+    func dropExited(info: DropInfo) {
+        // Optional cleanup
+    }
+    
+    func validateDrop(info: DropInfo) -> Bool {
+        return draggingAppId != nil && !AppSettings.shared.sortByLastAccessed
+    }
 }
