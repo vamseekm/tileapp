@@ -55,10 +55,8 @@ struct ThumbnailGridView: View {
                         }
                     }
                     .animation(AnimationConfig.smoothSpring, value: thumbnails.map { $0.id })
-                    .padding(.top, 16)
-                    .padding(.bottom, 4)
                     .padding(.horizontal, 16)
-                    .frame(minWidth: geometry.size.width, alignment: sideBarService.position == .right ? .trailing : .leading)
+                    .frame(minWidth: geometry.size.width, minHeight: geometry.size.height, alignment: sideBarService.position == .right ? .trailing : .leading)
                 }
                 .onChange(of: thumbnails.map { "\($0.id)-\($0.windowFrame.origin.x)-\($0.windowFrame.origin.y)-\($0.windowFrame.width)-\($0.windowFrame.height)" }) { _, _ in
                     // Scroll to show the first (most recent) thumbnail after updates
@@ -70,7 +68,7 @@ struct ThumbnailGridView: View {
                 }
             }
         }
-        .frame(height: 100)
+        .frame(height: 104)
     }
 }
 
