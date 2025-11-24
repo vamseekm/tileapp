@@ -10,6 +10,7 @@ struct ThumbnailButton: View {
     @State private var isPressed = false
     @State private var isHovered = false
     @State private var isCloseHovered = false
+    @State private var closeButtonScale: CGFloat = 0
     
     private var primaryScreenHeight: CGFloat {
         NSScreen.screens.first?.frame.height ?? 1080
@@ -53,11 +54,16 @@ struct ThumbnailButton: View {
             // Container representing the screen
             ZStack(alignment: .topLeading) {
                 // Screen Background
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: 6)
                     .fill(thumbnail.isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.2))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(thumbnail.isLight ? Color.white.opacity(0.2) : Color.black.opacity(0.2), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(
+                                isHovered 
+                                    ? Color.white.opacity(0.4) 
+                                    : (thumbnail.isLight ? Color.white.opacity(0.15) : Color.black.opacity(0.15)),
+                                lineWidth: isHovered ? 1.5 : 1
+                            )
                     )
                 
                 // Window Preview positioned relatively
@@ -72,81 +78,122 @@ struct ThumbnailButton: View {
                     Image(nsImage: thumbnail.image)
                         .resizable()
                         .interpolation(.high)
-                    .frame(
-                        width: max(1, ceil(thumbnail.windowFrame.width * scale)),
-                        height: max(1, ceil(thumbnail.windowFrame.height * scale))
-                    )
-                    // Position logic: center of the view is placed at (x,y)
-                    .position(
-                        x: (relativeX * scale) + (thumbnail.windowFrame.width * scale / 2),
-                        y: (relativeY * scale) + (thumbnail.windowFrame.height * scale / 2)
-                    )
+                        .frame(
+                            width: max(1, ceil(thumbnail.windowFrame.width * scale)),
+                            height: max(1, ceil(thumbnail.windowFrame.height * scale))
+                        )
+                        // Position logic: center of the view is placed at (x,y)
+                        .position(
+                            x: (relativeX * scale) + (thumbnail.windowFrame.width * scale / 2),
+                            y: (relativeY * scale) + (thumbnail.windowFrame.height * scale / 2)
+                        )
+                        .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1)
                 }
             }
             .aspectRatio(screenFrameCocoa.size, contentMode: .fit)
             .frame(height: 80) // Fixed height for the thumbnail container
             .background(Color.black.opacity(0.1))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay {
                 ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(isHovered ? Color.white.opacity(0.9) : Color.white.opacity(0.6), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(
+                            isHovered 
+                                ? Color.white.opacity(0.9) 
+                                : Color.white.opacity(0.5),
+                            lineWidth: isHovered ? 2 : 1
+                        )
                     
+                    // Window title label with smooth animation
                     Text(thumbnail.windowTitle)
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .padding(4)
-                        .background(Color.black.opacity(0.6))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .padding(4)
-                        .opacity(isHovered ? 0 : 1) // Hide title when hovered to show options
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(Color.black.opacity(0.7))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(Color.white.opacity(0.1), lineWidth: 0.5)
+                                )
+                        )
+                        .padding(6)
+                        .opacity(isHovered ? 0 : 1)
+                        .offset(y: isHovered ? 10 : 0)
+                        .animation(AnimationConfig.quickSpring, value: isHovered)
                 }
             }
             // Tiling Options Grid Overlay
             .overlay(alignment: .center) {
                 if isHovered {
                     // Darker background for better visibility of grid/highlight
-                    Color.black.opacity(0.3)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    Color.black.opacity(0.4)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .transition(.opacity.animation(AnimationConfig.quickSpring))
                     
                     TilingGridOverlay { position in
                         onTileWindow(thumbnail.id, position)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .transition(.opacity.combined(with: .scale(scale: 0.95)).animation(AnimationConfig.quickSpring))
                 }
             }
             // Close Button Overlay
             .overlay(alignment: .topLeading) {
-                if isHovered {
-                    Button(action: {
+                Button(action: {
+                    withAnimation(AnimationConfig.quickSpring) {
                         onCloseWindow(thumbnail.id)
-                    }) {
+                    }
+                }) {
+                    ZStack {
+                        Circle()
+                            .fill(
+                                isCloseHovered 
+                                    ? Color.red 
+                                    : Color.red.opacity(0.85)
+                            )
+                            .frame(width: 18, height: 18)
+                            .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1)
+                        
                         Image(systemName: "xmark")
                             .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 16, height: 16)
-                            .background(Color.red.opacity(0.8))
-                            .clipShape(Circle())
                     }
-                    .buttonStyle(.plain)
-                    .padding(2)
-                    .offset(x: -6, y: -6)
-                    .onHover { hovering in
-                        isCloseHovered = hovering
-                    }
-                    .scaleEffect(isCloseHovered ? 1.1 : 1.0)
-                    .transition(.scale.animation(.spring(response: 0.3, dampingFraction: 0.7)))
+                }
+                .buttonStyle(.plain)
+                .padding(2)
+                .offset(x: -6, y: -6)
+                .scaleEffect(isHovered ? (isCloseHovered ? 1.15 : 1.0) : 0.001)
+                .opacity(isHovered ? 1 : 0)
+                .animation(AnimationConfig.bouncySpring, value: isHovered)
+                .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isCloseHovered)
+                .onHover { hovering in
+                    isCloseHovered = hovering
                 }
             }
         }
-        .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.05 : 1.0))
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isHovered)
-        .animation(.easeInOut(duration: 0.1), value: isPressed)
+        .scaleEffect(isPressed ? 0.93 : (isHovered ? 1.08 : 1.0))
+        .shadow(
+            color: isHovered ? Color.white.opacity(0.15) : .clear,
+            radius: isHovered ? 12 : 0,
+            x: 0,
+            y: isHovered ? 4 : 0
+        )
+        .rotation3DEffect(
+            .degrees(isHovered ? 2 : 0),
+            axis: (x: 1, y: 0, z: 0),
+            perspective: 0.5
+        )
+        .animation(AnimationConfig.bouncySpring, value: isHovered)
+        .animation(.spring(response: 0.15, dampingFraction: 0.6), value: isPressed)
         .zIndex(isHovered ? 1 : 0)
         .onHover { hovering in
-            isHovered = hovering
+            withAnimation(AnimationConfig.bouncySpring) {
+                isHovered = hovering
+            }
             if hovering {
                 hoveredWindowTitle = thumbnail.windowTitle
                 hoveredThumbnail = thumbnail
@@ -159,6 +206,17 @@ struct ThumbnailButton: View {
                 }
             }
         }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if !isPressed {
+                        isPressed = true
+                    }
+                }
+                .onEnded { _ in
+                    isPressed = false
+                }
+        )
     }
 }
 
@@ -173,15 +231,22 @@ private struct TilingGridOverlay: View {
                 GeometryReader { geo in
                     let frame = frameForPosition(hovered, in: geo.size)
                     RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.blue.opacity(0.4))
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.blue.opacity(0.5), Color.cyan.opacity(0.3)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                         .overlay(
                             RoundedRectangle(cornerRadius: 4)
-                                .stroke(Color.blue.opacity(0.8), lineWidth: 1.5)
+                                .stroke(Color.white.opacity(0.8), lineWidth: 1.5)
                         )
                         .frame(width: frame.width, height: frame.height)
                         .position(x: frame.midX, y: frame.midY)
+                        .shadow(color: Color.blue.opacity(0.3), radius: 8)
                         // Add a smooth animation for the highlight transition
-                        .animation(.spring(response: 0.2, dampingFraction: 0.7), value: hoveredPosition)
+                        .animation(AnimationConfig.quickSpring, value: hoveredPosition)
                 }
             }
             
@@ -196,7 +261,7 @@ private struct TilingGridOverlay: View {
                     path.move(to: CGPoint(x: 0, y: geo.size.height / 2))
                     path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height / 2))
                 }
-                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                .stroke(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
             
             // 3. Interaction Layer (Invisible Grid)
@@ -259,12 +324,22 @@ private struct TilingZone: View {
     let position: WindowTilingPosition
     @Binding var hoveredPosition: WindowTilingPosition?
     let onTile: (WindowTilingPosition) -> Void
+    @State private var isHovered = false
 
     var body: some View {
         Rectangle()
             .fill(Color.clear) // Invisible touch target
             .contentShape(Rectangle())
+            .overlay(
+                // Subtle feedback on each zone
+                RoundedRectangle(cornerRadius: 2)
+                    .stroke(Color.white.opacity(isHovered ? 0.2 : 0), lineWidth: 1)
+                    .padding(2)
+            )
             .onHover { isHovering in
+                withAnimation(AnimationConfig.quickSpring) {
+                    isHovered = isHovering
+                }
                 if isHovering {
                     hoveredPosition = position
                 } else if hoveredPosition == position {
@@ -297,4 +372,5 @@ private struct TilingZone: View {
     }
     .frame(width: 300, height: 200)
     .padding()
+    .background(Color.black.opacity(0.8))
 }

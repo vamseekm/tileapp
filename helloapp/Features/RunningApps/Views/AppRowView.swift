@@ -14,6 +14,7 @@ struct AppRowView: View {
     
     @State private var localHoveredTitle: String?
     @State private var isHovered: Bool = false
+    @State private var hasAppeared: Bool = false
     
     private enum RowState {
         case loading
@@ -46,9 +47,27 @@ struct AppRowView: View {
         .frame(maxWidth: .infinity, alignment: sideBarService.position == .right ? .trailing : .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 2)
-        .rowBackground(isHovered: isHovered)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color.white.opacity(isHovered ? 0.08 : 0))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(Color.white.opacity(isHovered ? 0.12 : 0), lineWidth: 1)
+                )
+        )
+        .scaleEffect(hasAppeared ? 1.0 : 0.95)
+        .opacity(hasAppeared ? 1.0 : 0)
+        .offset(x: hasAppeared ? 0 : (sideBarService.position == .left ? -20 : 20))
+        .animation(AnimationConfig.smoothSpring, value: isHovered)
+        .onAppear {
+            withAnimation(AnimationConfig.smoothSpring.delay(0.1)) {
+                hasAppeared = true
+            }
+        }
         .onHover { hovering in
-            isHovered = hovering
+            withAnimation(AnimationConfig.smoothSpring) {
+                isHovered = hovering
+            }
         }
     }
     
@@ -62,10 +81,18 @@ struct AppRowView: View {
             Group {
                 switch currentState {
                 case .loading:
-                    ProgressView()
-                        .frame(width: 100, height: 60)
-                        .transition(.opacity)
-                        
+                    HStack(spacing: 12) {
+                        LoadingDotsView(dotCount: 3, dotSize: 5, color: .white.opacity(0.6))
+                        Text("Loading...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(width: 100, height: 60)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.9)),
+                        removal: .opacity
+                    ))
+                    
                 case .content(let thumbs):
                     ThumbnailGridView(
                         thumbnails: thumbs,
@@ -76,17 +103,20 @@ struct AppRowView: View {
                         hoveredThumbnail: $hoveredThumbnail
                     )
                     .id(thumbs.map { $0.id })
-                    .transition(.opacity)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 10)),
+                        removal: .opacity.combined(with: .scale(scale: 0.95))
+                    ))
                     
                 case .empty:
                     Text("No windows")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(height: 92)
-                        .transition(.opacity)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
             }
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: thumbnails?.map { $0.windowFrame } ?? [])
+            .animation(AnimationConfig.smoothSpring, value: thumbnails?.map { $0.windowFrame } ?? [])
         }
     }
 }

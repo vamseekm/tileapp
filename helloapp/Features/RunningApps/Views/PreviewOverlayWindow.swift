@@ -14,6 +14,7 @@ class PreviewOverlayWindow: ObservableObject {
     
     private var fadeAnimationTask: Task<Void, Never>?
     private var shouldKeepWindowOpen = false
+    private var currentThumbnailID: CGWindowID?
     
     func update(with thumbnail: WindowThumbnail?, anchorWindow: NSWindow?) {
         fadeAnimationTask?.cancel()
@@ -21,7 +22,7 @@ class PreviewOverlayWindow: ObservableObject {
         guard let thumbnail = thumbnail, let anchorWindow = anchorWindow else {
             // Delay hiding slightly to smooth out gaps
             fadeAnimationTask = Task {
-                try? await Task.sleep(nanoseconds: 50_000_000) // 0.05s delay
+                try? await Task.sleep(nanoseconds: 80_000_000) // 0.08s delay
                 if !Task.isCancelled {
                     hide()
                 }
@@ -30,6 +31,8 @@ class PreviewOverlayWindow: ObservableObject {
         }
         
         shouldKeepWindowOpen = true
+        let isNewWindow = currentThumbnailID != thumbnail.id
+        currentThumbnailID = thumbnail.id
         
         if overlayWindow == nil {
             setupWindow()
@@ -83,16 +86,31 @@ class PreviewOverlayWindow: ObservableObject {
         
         guard let window = overlayWindow else { return }
         
-        // Update frame immediately to avoid flutter
-        window.setFrame(targetRect, display: true)
-        
         if window.isVisible {
-            window.animator().alphaValue = 1.0
+            // Animate frame change smoothly
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.25
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                window.animator().setFrame(targetRect, display: true)
+                window.animator().alphaValue = 1.0
+            }
         } else {
+            // Initial appearance with scale animation
+            let startRect = NSRect(
+                x: targetRect.midX - targetRect.width * 0.45,
+                y: targetRect.midY - targetRect.height * 0.45,
+                width: targetRect.width * 0.9,
+                height: targetRect.height * 0.9
+            )
+            
+            window.setFrame(startRect, display: true)
             window.alphaValue = 0
             window.orderFront(nil)
+            
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.15
+                context.duration = 0.2
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                window.animator().setFrame(targetRect, display: true)
                 window.animator().alphaValue = 1.0
             }
         }
@@ -102,21 +120,21 @@ class PreviewOverlayWindow: ObservableObject {
         guard let window = overlayWindow, window.isVisible else { return }
         
         shouldKeepWindowOpen = false
+        currentThumbnailID = nil
         
-        // Immediately stop rendering content to ensure stream is cut
-        // We replace the content view with an empty view to force SwiftUI to tear down LiveWindowPreview
-        // and trigger its onDisappear
-        if window.contentView is NSHostingView<PreviewContent> {
-             // This is a bit of a hack: by clearing the root view or setting it to something else, 
-             // we ensure the old LiveWindowPreview is destroyed. 
-             // However, NSHostingView.rootView is not optional.
-             // Ideally, we rely on 'window.orderOut' which happens after animation.
-             // To force it earlier, we can check 'shouldKeepWindowOpen' inside PreviewContent?
-             // Or we can just trust onDisappear.
-        }
+        // Animate out with scale
+        let currentFrame = window.frame
+        let targetFrame = NSRect(
+            x: currentFrame.midX - currentFrame.width * 0.45,
+            y: currentFrame.midY - currentFrame.height * 0.45,
+            width: currentFrame.width * 0.9,
+            height: currentFrame.height * 0.9
+        )
 
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            window.animator().setFrame(targetFrame, display: true)
             window.animator().alphaValue = 0
         }, completionHandler: {
             Task { @MainActor in
@@ -171,6 +189,8 @@ private struct PreviewContent: View {
     let size: CGSize
     let sideBarService: SideBarService
     
+    @State private var hasAppeared = false
+    
     var body: some View {
         LiveWindowPreview(
             windowID: thumbnail.id,
@@ -181,12 +201,27 @@ private struct PreviewContent: View {
         )
         .id(thumbnail.id) // Force recreation of StateObject when window ID changes
         .environmentObject(sideBarService)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.3), Color.white.opacity(0.1)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
         )
-        .shadow(radius: 20)
+        .shadow(color: .black.opacity(0.4), radius: 30, y: 10)
+        .shadow(color: .black.opacity(0.2), radius: 10, y: 5)
         .frame(width: size.width, height: size.height)
+        .scaleEffect(hasAppeared ? 1.0 : 0.95)
+        .opacity(hasAppeared ? 1.0 : 0)
+        .onAppear {
+            withAnimation(AnimationConfig.smoothSpring) {
+                hasAppeared = true
+            }
+        }
     }
 }

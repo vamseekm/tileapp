@@ -28,19 +28,78 @@ struct ScaleButtonStyle: ButtonStyle {
     }
 }
 
+// MARK: - Animated Quit Button
 struct QuitButton: View {
     let action: () -> Void
     
+    @State private var isHovered = false
+    @State private var isPressed = false
+    @State private var rotation: Double = 0
+    
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "power")
-                .padding(8)
-                .background(Color(NSColor.controlBackgroundColor).opacity(0.8))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .foregroundStyle(.red)
+        Button(action: {
+            withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
+                isPressed = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                isPressed = false
+                action()
+            }
+        }) {
+            ZStack {
+                // Background glow
+                Circle()
+                    .fill(Color.red.opacity(0.2))
+                    .frame(width: 44, height: 44)
+                    .blur(radius: isHovered ? 8 : 0)
+                    .opacity(isHovered ? 1 : 0)
+                
+                // Main button
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: isHovered 
+                                ? [Color.red, Color.red.opacity(0.8)]
+                                : [Color(NSColor.controlBackgroundColor).opacity(0.9), Color(NSColor.controlBackgroundColor).opacity(0.7)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 36, height: 36)
+                    .overlay(
+                        Circle()
+                            .stroke(
+                                isHovered 
+                                    ? Color.red.opacity(0.5)
+                                    : Color.gray.opacity(0.2),
+                                lineWidth: 1
+                            )
+                    )
+                    .shadow(color: isHovered ? Color.red.opacity(0.3) : .black.opacity(0.1), radius: isHovered ? 6 : 2, y: 1)
+                
+                // Power icon
+                Image(systemName: "power")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isHovered ? .white : .red)
+                    .rotationEffect(.degrees(rotation))
+            }
         }
         .buttonStyle(.plain)
-        .frame(width: 48)
+        .scaleEffect(isPressed ? 0.85 : (isHovered ? 1.1 : 1.0))
+        .animation(AnimationConfig.bouncySpring, value: isHovered)
+        .animation(.spring(response: 0.2, dampingFraction: 0.5), value: isPressed)
+        .onHover { hovering in
+            isHovered = hovering
+            if hovering {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    rotation = 180
+                }
+            } else {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    rotation = 0
+                }
+            }
+        }
         .padding(.bottom, 4)
     }
 }
@@ -130,3 +189,87 @@ struct WindowConfigurator {
     }
 }
 
+// MARK: - Animated Icon Button
+struct IconButton: View {
+    let systemName: String
+    let action: () -> Void
+    var color: Color = .primary
+    var hoverColor: Color = .blue
+    var size: CGFloat = 16
+    
+    @State private var isHovered = false
+    @State private var isPressed = false
+    
+    var body: some View {
+        Button(action: {
+            withAnimation(.spring(response: 0.15, dampingFraction: 0.6)) {
+                isPressed = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                isPressed = false
+                action()
+            }
+        }) {
+            Image(systemName: systemName)
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(isHovered ? hoverColor : color)
+                .frame(width: size + 16, height: size + 16)
+                .background(
+                    Circle()
+                        .fill(isHovered ? hoverColor.opacity(0.15) : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(isPressed ? 0.85 : (isHovered ? 1.1 : 1.0))
+        .animation(AnimationConfig.quickSpring, value: isHovered)
+        .animation(.spring(response: 0.15, dampingFraction: 0.6), value: isPressed)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+    }
+}
+
+// MARK: - Pill Button Style
+struct PillButtonStyle: ButtonStyle {
+    var isDestructive: Bool = false
+    
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(
+                Capsule()
+                    .fill(
+                        isDestructive
+                            ? (configuration.isPressed ? Color.red.opacity(0.8) : Color.red)
+                            : (configuration.isPressed ? Color.blue.opacity(0.8) : Color.blue)
+                    )
+            )
+            .foregroundStyle(.white)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Soft Button Style
+struct SoftButtonStyle: ButtonStyle {
+    var color: Color = .blue
+    
+    @State private var isHovered = false
+    
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(color.opacity(configuration.isPressed ? 0.2 : (isHovered ? 0.15 : 0.1)))
+            )
+            .foregroundStyle(color)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
+            .onHover { hovering in
+                isHovered = hovering
+            }
+    }
+}

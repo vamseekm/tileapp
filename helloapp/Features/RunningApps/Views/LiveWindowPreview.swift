@@ -155,6 +155,9 @@ struct LiveWindowPreview: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var sideBarService: SideBarService
     
+    @State private var hasAppeared = false
+    @State private var imageOpacity: Double = 0
+    
     init(windowID: CGWindowID, initialImage: NSImage, isHovered: Bool, windowFrame: CGRect? = nil, windowTitle: String? = nil) {
         self.windowID = windowID
         self.initialImage = initialImage
@@ -164,29 +167,107 @@ struct LiveWindowPreview: View {
         _streamer = StateObject(wrappedValue: LiveWindowStreamer(windowID: windowID))
     }
     
+    private var displayImage: NSImage {
+        streamer.currentFrame ?? initialImage
+    }
+    
     var body: some View {
-        Image(nsImage: streamer.currentFrame ?? initialImage)
+        // Current frame with smooth transition
+        Image(nsImage: displayImage)
             .resizable()
             .ignoresSafeArea()
-            .overlay(alignment: .bottomTrailing) {
-                if let frame = windowFrame {
-                    WindowPositionView(windowFrame: frame, windowTitle: windowTitle)
-                        .frame(width: 140) // Fixed width for mini-map, height auto-scales
-                        .background(Material.ultraThinMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .padding(12)
-                        .shadow(radius: 4)
+            .opacity(imageOpacity)
+        .overlay(alignment: .bottomTrailing) {
+            if let frame = windowFrame {
+                WindowPositionView(windowFrame: frame, windowTitle: windowTitle)
+                    .frame(width: 140) // Fixed width for mini-map, height auto-scales
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Material.ultraThinMaterial)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(Color.white.opacity(0.15), lineWidth: 1)
+                            )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .padding(12)
+                    .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+                    .opacity(hasAppeared ? 1 : 0)
+                    .offset(x: hasAppeared ? 0 : 20, y: hasAppeared ? 0 : 20)
+                    .animation(AnimationConfig.smoothSpring.delay(0.2), value: hasAppeared)
+            }
+        }
+        .onAppear {
+            withAnimation(AnimationConfig.smoothSpring) {
+                hasAppeared = true
+                imageOpacity = 1
+            }
+        }
+        .task {
+            await streamer.startStreaming(fps: isHovered ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
+        }
+        .onChange(of: isHovered) { _, newValue in
+            streamer.updateFrameRate(fps: newValue ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
+        }
+        .onChange(of: streamer.currentFrame) { _, newFrame in
+            // Keep smooth frame updates
+            if newFrame != nil {
+                withAnimation(.easeInOut(duration: 0.08)) {
+                    imageOpacity = 1
                 }
             }
-            .task {
-                await streamer.startStreaming(fps: isHovered ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
-            }
-            .onChange(of: isHovered) { newValue in
-                streamer.updateFrameRate(fps: newValue ? AppConfig.focusedFPS : AppConfig.unfocusedFPS)
-            }
-            .onDisappear {
-                streamer.stopStreaming()
-            }
+        }
+        .onDisappear {
+            streamer.stopStreaming()
+        }
     }
 }
 
+// MARK: - Preview Loading State
+struct PreviewLoadingView: View {
+    @State private var rotation: Double = 0
+    @State private var pulseScale: CGFloat = 1.0
+    
+    var body: some View {
+        ZStack {
+            // Background
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.black.opacity(0.3))
+            
+            // Loading indicator
+            VStack(spacing: 16) {
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.2), lineWidth: 3)
+                        .frame(width: 40, height: 40)
+                    
+                    Circle()
+                        .trim(from: 0, to: 0.3)
+                        .stroke(
+                            LinearGradient(
+                                colors: [.blue, .cyan],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                        )
+                        .frame(width: 40, height: 40)
+                        .rotationEffect(.degrees(rotation))
+                }
+                .scaleEffect(pulseScale)
+                
+                Text("Loading preview...")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear {
+            withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) {
+                rotation = 360
+            }
+            withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) {
+                pulseScale = 1.1
+            }
+        }
+    }
+}

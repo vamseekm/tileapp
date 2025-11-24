@@ -10,12 +10,13 @@ struct RunningAppsScreen: View {
     @State private var windowSizeUpdateTask: DispatchWorkItem?
     @State private var hostWindow: NSWindow?
     @State private var isInteractionEnabled: Bool = false
+    @State private var hasAppeared: Bool = false
     
     var body: some View {
         ScrollView(showsIndicators: false) {
             if viewModel.isInitialLoadComplete {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(viewModel.runningApps) { app in
+                    ForEach(Array(viewModel.runningApps.enumerated()), id: \.element.id) { index, app in
                         AppRowView(
                             app: app,
                             isLoading: viewModel.loadingApps.contains(app.id),
@@ -34,21 +35,42 @@ struct RunningAppsScreen: View {
                         )
                         .environmentObject(sideBarService) // Pass sideBarService down
                         .onHover { hovering in
-                            sideBarService.isHoveringSideBar = hovering // Sync with SideBarService
-                            if hovering {
-                                viewModel.hoveredAppId = app.id
-                            } else if viewModel.hoveredAppId == app.id {
-                                viewModel.hoveredAppId = nil
+                            withAnimation(AnimationConfig.quickSpring) {
+                                sideBarService.isHoveringSideBar = hovering // Sync with SideBarService
+                                if hovering {
+                                    viewModel.hoveredAppId = app.id
+                                } else if viewModel.hoveredAppId == app.id {
+                                    viewModel.hoveredAppId = nil
+                                }
                             }
                         }
                         .allowsHitTesting(isInteractionEnabled)
-                        .transition(.opacity.combined(with: .move(edge: sideBarService.position == .right ? .trailing : .leading)))
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity
+                                    .combined(with: .scale(scale: 0.95))
+                                    .combined(with: .offset(x: sideBarService.position == .right ? 30 : -30)),
+                                removal: .opacity
+                                    .combined(with: .scale(scale: 0.95))
+                            )
+                        )
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: sideBarService.position == .right ? .trailing : .leading)
                 .padding(.vertical, 8)
                 .padding(.top, 16)
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.runningApps)
+                .animation(AnimationConfig.smoothSpring, value: viewModel.runningApps.map { $0.id })
+            } else {
+                // Loading state
+                VStack(spacing: 16) {
+                    LoadingDotsView(dotCount: 3, dotSize: 8, color: .white.opacity(0.6))
+                    Text("Loading apps...")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, 100)
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
         }
         .ignoresSafeArea()
@@ -56,6 +78,9 @@ struct RunningAppsScreen: View {
         .background { WindowAccessor { self.hostWindow = $0 } }
         .onAppear {
             setupWindow()
+            withAnimation(AnimationConfig.smoothSpring.delay(0.1)) {
+                hasAppeared = true
+            }
         }
         .onDisappear {
             viewModel.stopMonitoring()
@@ -82,7 +107,7 @@ struct RunningAppsScreen: View {
                 updateWindowSizeDelayed(delay: 0.1)
             }
         }
-        .onChange(of: viewModel.loadingApps.count) { oldCount, newCount in
+        .onChange(of: viewModel.loadingApps.count) { _, newCount in
             if newCount == 0 && viewModel.isInitialLoadComplete {
                 updateWindowSizeDelayed(delay: 0.1)
             }
@@ -159,9 +184,9 @@ struct RunningAppsScreen: View {
         
         // Use NSAnimationContext for smoother, controlled window resizing
         NSAnimationContext.runAnimationGroup({ context in
-            // Match the duration roughly to the SwiftUI spring response (0.3s)
-            context.duration = 0.3
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            // Match the duration roughly to the SwiftUI spring response
+            context.duration = 0.35
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             window.animator().setFrame(
                 targetFrame,
                 display: true
