@@ -111,7 +111,7 @@ class SideBarService: ObservableObject {
             }
             
             hideWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: workItem)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: workItem)
         }
     }
 }
