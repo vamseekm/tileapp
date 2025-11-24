@@ -34,6 +34,7 @@ struct RunningAppsScreen: View {
                         )
                         .environmentObject(sideBarService) // Pass sideBarService down
                         .onHover { hovering in
+                            sideBarService.isHoveringSideBar = hovering // Sync with SideBarService
                             if hovering {
                                 viewModel.hoveredAppId = app.id
                             } else if viewModel.hoveredAppId == app.id {
@@ -147,14 +148,11 @@ struct RunningAppsScreen: View {
         
         // If frame hasn't changed, skip animation and interaction disable to prevent flicker
         if window.frame == targetFrame {
-            sideBarService.windowFrame = targetFrame
             if sideBarService.isVisible {
                 isInteractionEnabled = true
             }
             return
         }
-        
-        sideBarService.windowFrame = targetFrame
         
         // Disable interaction immediately if hiding or starting animation
         isInteractionEnabled = false
