@@ -9,12 +9,16 @@ struct ThumbnailGridView: View {
     @Binding var hoveredThumbnail: WindowThumbnail?
     @EnvironmentObject var sideBarService: SideBarService
     
+    private var orderedThumbnails: [WindowThumbnail] {
+        sideBarService.position == .right ? Array(thumbnails.reversed()) : thumbnails
+    }
+    
     var body: some View {
         GeometryReader { geometry in
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        ForEach(thumbnails) { thumbnail in
+                        ForEach(orderedThumbnails) { thumbnail in
                             ThumbnailButton(
                                 thumbnail: thumbnail,
                                 onThumbnailClick: onThumbnailClick,
