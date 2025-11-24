@@ -91,7 +91,6 @@ struct ThumbnailButton: View {
                 ZStack(alignment: .bottomLeading) {
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(isHovered ? Color.white.opacity(0.9) : Color.white.opacity(0.6), lineWidth: 1)
-                        .shadow(color: isHovered ? Color.white.opacity(0.5) : Color.clear, radius: isHovered ? 4 : 0)
                     
                     Text(thumbnail.windowTitle)
                         .font(.system(size: 9, weight: .medium))
@@ -105,36 +104,17 @@ struct ThumbnailButton: View {
                         .opacity(isHovered ? 0 : 1) // Hide title when hovered to show options
                 }
             }
-            // Tiling Options Overlay
+            // Tiling Options Grid Overlay
             .overlay(alignment: .center) {
                 if isHovered {
-                    VStack(spacing: 4) {
-                        // Top Row
-                        HStack(spacing: 4) {
-                            TileOptionButton(iconName: "rectangle.inset.topleft.filled", action: { onTileWindow(thumbnail.id, .topLeft) })
-                            TileOptionButton(iconName: "rectangle.tophalf.inset.filled", action: { onTileWindow(thumbnail.id, .topHalf) })
-                            TileOptionButton(iconName: "rectangle.inset.topright.filled", action: { onTileWindow(thumbnail.id, .topRight) })
-                        }
-                        
-                        // Middle Row
-                        HStack(spacing: 4) {
-                            TileOptionButton(iconName: "rectangle.lefthalf.inset.filled", action: { onTileWindow(thumbnail.id, .left) })
-                            TileOptionButton(iconName: "rectangle.inset.filled", action: { onTileWindow(thumbnail.id, .fullScreen) })
-                            TileOptionButton(iconName: "rectangle.righthalf.inset.filled", action: { onTileWindow(thumbnail.id, .right) })
-                        }
-                        
-                        // Bottom Row
-                        HStack(spacing: 4) {
-                            TileOptionButton(iconName: "rectangle.inset.bottomleft.filled", action: { onTileWindow(thumbnail.id, .bottomLeft) })
-                            TileOptionButton(iconName: "rectangle.bottomhalf.inset.filled", action: { onTileWindow(thumbnail.id, .bottomHalf) })
-                            TileOptionButton(iconName: "rectangle.inset.bottomright.filled", action: { onTileWindow(thumbnail.id, .bottomRight) })
-                        }
+                    // Darker background for better visibility of grid/highlight
+                    Color.black.opacity(0.3)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    
+                    TilingGridOverlay { position in
+                        onTileWindow(thumbnail.id, position)
                     }
-                    .padding(6)
-                    .background(Material.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .shadow(radius: 4)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
             }
             // Close Button Overlay
@@ -164,13 +144,6 @@ struct ThumbnailButton: View {
         .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.05 : 1.0))
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isHovered)
         .animation(.easeInOut(duration: 0.1), value: isPressed)
-        .onTapGesture {
-            isPressed = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                isPressed = false
-                onThumbnailClick(thumbnail.id)
-            }
-        }
         .zIndex(isHovered ? 1 : 0)
         .onHover { hovering in
             isHovered = hovering
@@ -186,6 +159,121 @@ struct ThumbnailButton: View {
                 }
             }
         }
+    }
+}
+
+private struct TilingGridOverlay: View {
+    let onTile: (WindowTilingPosition) -> Void
+    @State private var hoveredPosition: WindowTilingPosition?
+
+    var body: some View {
+        ZStack {
+            // 1. Highlight Layer (shows the predicted window frame)
+            if let hovered = hoveredPosition {
+                GeometryReader { geo in
+                    let frame = frameForPosition(hovered, in: geo.size)
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.blue.opacity(0.4))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(Color.blue.opacity(0.8), lineWidth: 1.5)
+                        )
+                        .frame(width: frame.width, height: frame.height)
+                        .position(x: frame.midX, y: frame.midY)
+                        // Add a smooth animation for the highlight transition
+                        .animation(.spring(response: 0.2, dampingFraction: 0.7), value: hoveredPosition)
+                }
+            }
+            
+            // 2. Grid Lines Layer
+            GeometryReader { geo in
+                Path { path in
+                    // Vertical line (center)
+                    path.move(to: CGPoint(x: geo.size.width / 2, y: 0))
+                    path.addLine(to: CGPoint(x: geo.size.width / 2, y: geo.size.height))
+                    
+                    // Horizontal line (center)
+                    path.move(to: CGPoint(x: 0, y: geo.size.height / 2))
+                    path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height / 2))
+                }
+                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+            }
+            
+            // 3. Interaction Layer (Invisible Grid)
+            VStack(spacing: 0) {
+                // Top Row
+                HStack(spacing: 0) {
+                    TilingZone(position: .topLeft, hoveredPosition: $hoveredPosition, onTile: onTile)
+                    TilingZone(position: .topHalf, hoveredPosition: $hoveredPosition, onTile: onTile)
+                    TilingZone(position: .topRight, hoveredPosition: $hoveredPosition, onTile: onTile)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                
+                // Middle Row
+                HStack(spacing: 0) {
+                    TilingZone(position: .left, hoveredPosition: $hoveredPosition, onTile: onTile)
+                    TilingZone(position: .fullScreen, hoveredPosition: $hoveredPosition, onTile: onTile)
+                    TilingZone(position: .right, hoveredPosition: $hoveredPosition, onTile: onTile)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                
+                // Bottom Row
+                HStack(spacing: 0) {
+                    TilingZone(position: .bottomLeft, hoveredPosition: $hoveredPosition, onTile: onTile)
+                    TilingZone(position: .bottomHalf, hoveredPosition: $hoveredPosition, onTile: onTile)
+                    TilingZone(position: .bottomRight, hoveredPosition: $hoveredPosition, onTile: onTile)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+    
+    func frameForPosition(_ position: WindowTilingPosition, in size: CGSize) -> CGRect {
+        let width = size.width
+        let height = size.height
+        
+        switch position {
+        case .fullScreen:
+            return CGRect(x: 0, y: 0, width: width, height: height)
+        case .left:
+            return CGRect(x: 0, y: 0, width: width / 2, height: height)
+        case .right:
+            return CGRect(x: width / 2, y: 0, width: width / 2, height: height)
+        case .topHalf:
+            return CGRect(x: 0, y: 0, width: width, height: height / 2)
+        case .bottomHalf:
+            return CGRect(x: 0, y: height / 2, width: width, height: height / 2)
+        case .topLeft:
+            return CGRect(x: 0, y: 0, width: width / 2, height: height / 2)
+        case .topRight:
+            return CGRect(x: width / 2, y: 0, width: width / 2, height: height / 2)
+        case .bottomLeft:
+            return CGRect(x: 0, y: height / 2, width: width / 2, height: height / 2)
+        case .bottomRight:
+            return CGRect(x: width / 2, y: height / 2, width: width / 2, height: height / 2)
+        }
+    }
+}
+
+private struct TilingZone: View {
+    let position: WindowTilingPosition
+    @Binding var hoveredPosition: WindowTilingPosition?
+    let onTile: (WindowTilingPosition) -> Void
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.clear) // Invisible touch target
+            .contentShape(Rectangle())
+            .onHover { isHovering in
+                if isHovering {
+                    hoveredPosition = position
+                } else if hoveredPosition == position {
+                    hoveredPosition = nil
+                }
+            }
+            .onTapGesture {
+                onTile(position)
+            }
     }
 }
 
