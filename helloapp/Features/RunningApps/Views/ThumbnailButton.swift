@@ -152,6 +152,7 @@ struct ThumbnailButton: View {
                     }
                     .buttonStyle(.plain)
                     .padding(2)
+                    .offset(x: -6, y: -6)
                     .onHover { hovering in
                         isCloseHovered = hovering
                     }

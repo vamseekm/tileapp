@@ -45,7 +45,7 @@ struct AppRowView: View {
         }
         .frame(maxWidth: .infinity, alignment: sideBarService.position == .right ? .trailing : .leading)
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 2)
         .rowBackground(isHovered: isHovered)
         .onHover { hovering in
             isHovered = hovering

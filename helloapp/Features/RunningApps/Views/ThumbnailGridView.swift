@@ -35,8 +35,9 @@ struct ThumbnailGridView: View {
                         }
                     }
                     .animation(.spring(response: 0.3, dampingFraction: 0.7), value: thumbnails.map { $0.id })
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 6)
+                    .padding(.top, 16)
+                    .padding(.bottom, 4)
+                    .padding(.horizontal, 16)
                     .frame(minWidth: geometry.size.width, alignment: sideBarService.position == .right ? .trailing : .leading)
                 }
                 .onChange(of: thumbnails.map { "\($0.id)-\($0.windowFrame.origin.x)-\($0.windowFrame.origin.y)-\($0.windowFrame.width)-\($0.windowFrame.height)" }) { _, _ in
@@ -49,7 +50,7 @@ struct ThumbnailGridView: View {
                 }
             }
         }
-        .frame(height: 92)
+        .frame(height: 100)
     }
 }
 
