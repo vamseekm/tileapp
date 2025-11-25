@@ -132,6 +132,11 @@ struct ThumbnailButton: View {
                     }
                 }) {
                     ZStack {
+                        // Invisible larger hit target
+                        Color.clear
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                        
                         Circle()
                             .fill(
                                 isCloseHovered 
@@ -148,8 +153,8 @@ struct ThumbnailButton: View {
                 }
                 .buttonStyle(.plain)
                 .padding(2)
-                .offset(x: -6, y: -6)
-                .scaleEffect(isHovered ? (isCloseHovered ? 1.15 : 1.0) : 0.001)
+                .offset(x: -6, y: -6) // Move to corner
+                .scaleEffect(isHovered ? (isCloseHovered ? 1.15 : 1.0) : 0.5)
                 .opacity(isHovered ? 1 : 0)
                 .animation(AnimationConfig.bouncySpring, value: isHovered)
                 .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isCloseHovered)
@@ -173,6 +178,9 @@ struct ThumbnailButton: View {
         .animation(AnimationConfig.bouncySpring, value: isHovered)
         .animation(.spring(response: 0.15, dampingFraction: 0.6), value: isPressed)
         .zIndex(isHovered ? 1 : 0)
+        // Expand hit area for hover to catch the overhanging button
+        .padding(10)
+        .contentShape(Rectangle())
         .onHover { hovering in
             withAnimation(AnimationConfig.bouncySpring) {
                 isHovered = hovering
@@ -189,6 +197,7 @@ struct ThumbnailButton: View {
                 }
             }
         }
+        .padding(-10) // Restore layout size
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in

@@ -435,15 +435,17 @@ class RunningAppsViewModel: ObservableObject {
         // 1. Immediate State Update
         updateAccessTime(for: thumbnail.processID, windowID: windowID)
         
-        Task {
+        Task.detached {
             // 2. Perform Action
             await WindowFocusService.focusWindow(windowID: windowID, thumbnail: thumbnail)
             
             // 3. Refresh Content (Image/Frame)
             // We force a refresh to ensure we capture the focused state/shadows/etc
             // But we do NOT change the order based on Z-Order anymore, purely on the updateAccessTime call above.
-            if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
-                 await refreshThumbnailsAnimated(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
+            await MainActor.run {
+                if let app = self.runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
+                     Task { await self.refreshThumbnailsAnimated(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true) }
+                }
             }
         }
     }
@@ -454,21 +456,22 @@ class RunningAppsViewModel: ObservableObject {
         // 1. Immediate State Update
         updateAccessTime(for: thumbnail.processID, windowID: windowID)
         
-        Task {
+        Task.detached {
             // 2. Perform Action
             await WindowTilingService.tileWindow(windowID: windowID, thumbnail: thumbnail, position: position)
             
-            if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
-                // 3. Wait for animation/frame update
-                for _ in 1...3 {
-                    try? await Task.sleep(nanoseconds: UInt64(0.5 * 1_000_000_000)) // 0.5s intervals
-                    
-                    // Force refresh the image content
-                    // The order is already guaranteed by step 1
-                    await refreshThumbnailsAnimated(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
-                    
-                    // Check if we can stop polling (if frame matches target roughly)
-                    // ... (simplified for robustness: just poll a few times to ensure we catch the final state)
+            await MainActor.run {
+                if let app = self.runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
+                    // 3. Wait for animation/frame update
+                    Task {
+                        for _ in 1...3 {
+                            try? await Task.sleep(nanoseconds: UInt64(0.5 * 1_000_000_000)) // 0.5s intervals
+                            
+                            // Force refresh the image content
+                            // The order is already guaranteed by step 1
+                            await self.refreshThumbnailsAnimated(for: NSRunningApplication(processIdentifier: app.processIdentifier)!, forceRefresh: true)
+                        }
+                    }
                 }
             }
         }
@@ -484,11 +487,14 @@ class RunningAppsViewModel: ObservableObject {
             updateThumbnailsList(for: app.id, thumbnails: list, animated: true)
         }
         
-        Task {
+        Task.detached {
             await WindowFocusService.closeWindow(windowID: windowID, thumbnail: thumbnail)
             try? await Task.sleep(nanoseconds: 500_000_000)
-            if let app = runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
-                await refreshThumbnailsAnimated(for: NSRunningApplication(processIdentifier: app.processIdentifier)!)
+            
+            await MainActor.run {
+                if let app = self.runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {
+                    Task { await self.refreshThumbnailsAnimated(for: NSRunningApplication(processIdentifier: app.processIdentifier)!) }
+                }
             }
         }
     }
