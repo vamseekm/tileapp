@@ -54,19 +54,8 @@ struct ThumbnailButton: View {
             // Container representing the screen
             ZStack(alignment: .topLeading) {
                 // Screen Background
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(thumbnail.isLight ? Color.black.opacity(0.6) : Color.white.opacity(0.2))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(
-                                isHovered 
-                                    ? Color.white.opacity(0.4) 
-                                    : (thumbnail.isLight ? Color.white.opacity(0.15) : Color.black.opacity(0.15)),
-                                lineWidth: isHovered ? 1.5 : 1
-                            )
-                    )
-                
-                // Window Preview positioned relatively
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(thumbnail.isLight ? Color.black.opacity(0.2) : Color.white.opacity(0.2))
                 GeometryReader { geo in
                     // Scale based on screen width vs container width
                     let scale = geo.size.width / screenFrameQuartz.width
@@ -92,19 +81,14 @@ struct ThumbnailButton: View {
             }
             .aspectRatio(screenFrameCocoa.size, contentMode: .fit)
             .frame(height: 80) // Fixed height for the thumbnail container
-            .background(Color.black.opacity(0.1))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay {
                 ZStack(alignment: .bottomLeading) {
                     RoundedRectangle(cornerRadius: 8)
                         .stroke(
                             isHovered 
-                                ? Color.white.opacity(0.9) 
+                                ? Color.white.opacity(1)
                                 : Color.white.opacity(0.5),
-                            lineWidth: isHovered ? 2 : 1
                         )
-                    
-                    // Window title label with smooth animation
                     Text(thumbnail.windowTitle)
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(.white)
@@ -131,13 +115,11 @@ struct ThumbnailButton: View {
                 if isHovered {
                     // Darker background for better visibility of grid/highlight
                     Color.black.opacity(0.4)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
                         .transition(.opacity.animation(AnimationConfig.quickSpring))
                     
                     TilingGridOverlay { position in
                         onTileWindow(thumbnail.id, position)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
                     .transition(.opacity.combined(with: .scale(scale: 0.95)).animation(AnimationConfig.quickSpring))
                 }
             }
@@ -232,11 +214,7 @@ private struct TilingGridOverlay: View {
                     let frame = frameForPosition(hovered, in: geo.size)
                     RoundedRectangle(cornerRadius: 4)
                         .fill(
-                            LinearGradient(
-                                colors: [Color.cyan.opacity(0.7), Color.cyan.opacity(0.3)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+                            Color.cyan.opacity(0.66),
                         )
                         .frame(width: frame.width, height: frame.height)
                         .position(x: frame.midX, y: frame.midY)
@@ -332,11 +310,11 @@ private struct TilingZone: View {
         ThumbnailButton(
             thumbnail: WindowThumbnail(
                 id: 123,
-                image: NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)!,
+                image: NSImage(systemSymbolName: "app", accessibilityDescription: nil)!,
                 windowTitle: "Test Window",
                 windowFrame: CGRect(x: 100, y: 100, width: 400, height: 300),
                 processID: 1,
-                isLight: true
+                isLight: false
             ),
             onThumbnailClick: { _ in },
             onCloseWindow: { _ in },
