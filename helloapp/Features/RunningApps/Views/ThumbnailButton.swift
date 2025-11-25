@@ -233,14 +233,10 @@ private struct TilingGridOverlay: View {
                     RoundedRectangle(cornerRadius: 4)
                         .fill(
                             LinearGradient(
-                                colors: [Color.blue.opacity(0.5), Color.cyan.opacity(0.3)],
+                                colors: [Color.cyan.opacity(0.7), Color.cyan.opacity(0.3)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(Color.white.opacity(0.8), lineWidth: 1.5)
                         )
                         .frame(width: frame.width, height: frame.height)
                         .position(x: frame.midX, y: frame.midY)
@@ -250,21 +246,6 @@ private struct TilingGridOverlay: View {
                 }
             }
             
-            // 2. Grid Lines Layer
-            GeometryReader { geo in
-                Path { path in
-                    // Vertical line (center)
-                    path.move(to: CGPoint(x: geo.size.width / 2, y: 0))
-                    path.addLine(to: CGPoint(x: geo.size.width / 2, y: geo.size.height))
-                    
-                    // Horizontal line (center)
-                    path.move(to: CGPoint(x: 0, y: geo.size.height / 2))
-                    path.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height / 2))
-                }
-                .stroke(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            }
-            
-            // 3. Interaction Layer (Invisible Grid)
             VStack(spacing: 0) {
                 // Top Row
                 HStack(spacing: 0) {
@@ -330,12 +311,6 @@ private struct TilingZone: View {
         Rectangle()
             .fill(Color.clear) // Invisible touch target
             .contentShape(Rectangle())
-            .overlay(
-                // Subtle feedback on each zone
-                RoundedRectangle(cornerRadius: 2)
-                    .stroke(Color.white.opacity(isHovered ? 0.2 : 0), lineWidth: 1)
-                    .padding(2)
-            )
             .onHover { isHovering in
                 withAnimation(AnimationConfig.quickSpring) {
                     isHovered = isHovering
