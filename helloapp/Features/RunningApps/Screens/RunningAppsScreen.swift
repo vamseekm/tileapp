@@ -138,6 +138,9 @@ struct RunningAppsScreen: View {
             if !isVisible {
                 previewOverlay.hide()
                 blurWindow.hide()
+                // Clear hover state to prevent preview from reopening
+                viewModel.hoveredThumbnail = nil
+                viewModel.hoveredAppId = nil
             } else {
                 // Only show blur if we are visible
                 blurWindow.show()
@@ -147,7 +150,13 @@ struct RunningAppsScreen: View {
             updateWindowSize()
         }
         .onChange(of: viewModel.hoveredThumbnail) { _, thumbnail in
-            previewOverlay.update(with: thumbnail, anchorWindow: hostWindow)
+            // Only show preview if sidebar is visible
+            if sideBarService.isVisible {
+                previewOverlay.update(with: thumbnail, anchorWindow: hostWindow)
+            } else if thumbnail != nil {
+                // If we somehow got a thumbnail update while hidden, ensure we hide
+                previewOverlay.hide()
+            }
         }
     }
     
