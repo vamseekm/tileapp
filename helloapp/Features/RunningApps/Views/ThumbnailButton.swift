@@ -123,6 +123,7 @@ struct ThumbnailButton: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.95)).animation(AnimationConfig.quickSpring))
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             // Close Button Overlay
             .overlay(alignment: .topLeading) {
                 Button(action: {
