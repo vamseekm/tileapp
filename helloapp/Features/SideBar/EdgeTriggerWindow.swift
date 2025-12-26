@@ -8,10 +8,17 @@
 import AppKit
 import SwiftUI
 
-class EdgeTriggerWindow: NSPanel {
+final class EdgeTriggerWindow: NSPanel {
     private var trackingArea: NSTrackingArea?
     private weak var sideBarService: SideBarService?
     private weak var targetScreen: NSScreen?
+    
+    private enum Constants {
+        static let width: CGFloat = 6
+        static let edgeThreshold: CGFloat = 20.0
+        static let verticalPadding: CGFloat = 50.0
+        static let animationDuration: TimeInterval = 0.2
+    }
     
     init(sideBarService: SideBarService, screen: NSScreen) {
         self.sideBarService = sideBarService
@@ -44,8 +51,6 @@ class EdgeTriggerWindow: NSPanel {
         
         updateFrame()
         
-        updateFrame()
-        
         // Removed: NotificationCenter observer for didChangeScreenParametersNotification.
         // We now rely on SideBarService to manage lifecycle on screen changes.
     }
@@ -67,7 +72,6 @@ class EdgeTriggerWindow: NSPanel {
             return
         }
         
-        let width: CGFloat = 6
         let height: CGFloat = screen.frame.height * 0.6
         let x: CGFloat
         
@@ -75,19 +79,19 @@ class EdgeTriggerWindow: NSPanel {
         case .left:
             x = screen.frame.minX
         case .right:
-            x = screen.frame.maxX - width
+            x = screen.frame.maxX - Constants.width
         }
         
         // Vertically centered
         let y = screen.frame.midY - (height / 2)
         
-        self.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+        self.setFrame(NSRect(x: x, y: y, width: Constants.width, height: height), display: true)
         
         // Rounded corners logic
         // We want the window to have full rounded corners (pill shape).
         
         self.contentView?.wantsLayer = true
-        self.contentView?.layer?.cornerRadius = width / 2
+        self.contentView?.layer?.cornerRadius = Constants.width / 2
         self.contentView?.layer?.masksToBounds = true
         
         updateTrackingArea()
@@ -97,7 +101,7 @@ class EdgeTriggerWindow: NSPanel {
     
     func hide() {
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.2
+            context.duration = Constants.animationDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             self.animator().alphaValue = 0
         })
@@ -108,7 +112,7 @@ class EdgeTriggerWindow: NSPanel {
         self.alphaValue = 0
         self.orderFront(nil)
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.2
+            context.duration = Constants.animationDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
             self.animator().alphaValue = 1.0
         })
@@ -163,22 +167,20 @@ class EdgeTriggerWindow: NSPanel {
             // Safety check: Ensure screen is still valid
             if !NSScreen.screens.contains(screen) { return }
             
-            let edgeThreshold: CGFloat = 20.0 // Allow some slop
             var isAtEdge = false
             
             guard let sideBarService = self.sideBarService else { return }
             
             switch sideBarService.position {
             case .left:
-                isAtEdge = location.x <= (screen.frame.minX + edgeThreshold)
+                isAtEdge = location.x <= (screen.frame.minX + Constants.edgeThreshold)
             case .right:
-                isAtEdge = location.x >= (screen.frame.maxX - edgeThreshold)
+                isAtEdge = location.x >= (screen.frame.maxX - Constants.edgeThreshold)
             }
             
             // Also check vertical bounds to ensure we are roughly over the trigger area
-            let verticalPadding: CGFloat = 50.0 // Allow being slightly above/below the visual pill
-            let isVerticallyAligned = location.y >= (self.frame.minY - verticalPadding) &&
-                                      location.y <= (self.frame.maxY + verticalPadding)
+            let isVerticallyAligned = location.y >= (self.frame.minY - Constants.verticalPadding) &&
+                                      location.y <= (self.frame.maxY + Constants.verticalPadding)
             
             if isAtEdge && isVerticallyAligned {
                 sideBarService.showSideBar(on: screen)

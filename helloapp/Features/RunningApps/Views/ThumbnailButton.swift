@@ -14,54 +14,30 @@ struct ThumbnailButton: View {
     @State private var isCloseHovered = false
     @State private var closeButtonScale: CGFloat = 0
     
-    private var primaryScreenHeight: CGFloat {
-        NSScreen.screens.first?.frame.height ?? 1080
+    private enum Constants {
+        static let thumbHeight: CGFloat = 80
+        static let cornerRadius: CGFloat = 8
+        static let borderOpacInactive: CGFloat = 0.2
+        static let borderOpacActive: CGFloat = 0.6
+        static let borderOpacHover: CGFloat = 1.0
+        static let titleFontSize: CGFloat = 9
+        static let closeBtnSize: CGFloat = 24
+        static let closeIconFrame: CGFloat = 18
+        static let closeIconSize: CGFloat = 8
+        static let animationSpring = AnimationConfig.quickSpring
+        static let animationBouncy = AnimationConfig.bouncySpring
     }
     
     // Check if the window is currently on the active sidebar screen
     private var isOnActiveScreen: Bool {
-        guard let activeScreen = sideBarService.activeScreen else { return true } // Default to true if unsure
-        
-        let windowCenter = CGPoint(x: thumbnail.windowFrame.midX, y: thumbnail.windowFrame.midY)
-        
-        // Convert active screen frame to global coordinates (Quartz) if needed, 
-        // but NSScreen.frame is usually in Cocoa coordinates (origin bottom-left).
-        // WindowFrame is usually top-left origin (Quartz).
-        // Let's standardise on checking if the screen contains the center.
-        
-        // We compare against all screens to find "which screen is this window on", then compare that screen to activeScreen.
-        // Or simpler: check if active screen contains the window center.
-        
-        // Need to be careful with coordinate systems.
-        // thumbnail.windowFrame is typically from CGWindowInfo (Quartz: Origin Top-Left).
-        // NSScreen.frame is Cocoa (Origin Bottom-Left).
-        
-        let cocoaFrame = activeScreen.frame
-        let quartzY = primaryScreenHeight - (cocoaFrame.origin.y + cocoaFrame.height)
-        let activeScreenQuartzFrame = CGRect(
-             x: cocoaFrame.origin.x,
-             y: quartzY,
-             width: cocoaFrame.width,
-             height: cocoaFrame.height
-        )
-        
-        return activeScreenQuartzFrame.contains(windowCenter)
+        guard let activeScreen = sideBarService.activeScreen else { return true }
+        return CoordinateUtilities.isWindow(thumbnail.windowFrame, on: activeScreen)
     }
     
     private var targetScreenInfo: (frame: CGRect, visibleFrame: CGRect) {
-        let windowCenter = CGPoint(x: thumbnail.windowFrame.midX, y: thumbnail.windowFrame.midY)
-        
-        // Try to find which screen the window is on
+        // Try to find which screen the window is on using the utility
         let screen = NSScreen.screens.first { screen in
-            let cocoaFrame = screen.frame
-            let quartzY = primaryScreenHeight - (cocoaFrame.origin.y + cocoaFrame.height)
-            let quartzFrame = CGRect(
-                x: cocoaFrame.origin.x,
-                y: quartzY,
-                width: cocoaFrame.width,
-                height: cocoaFrame.height
-            )
-            return quartzFrame.contains(windowCenter)
+            CoordinateUtilities.isWindow(thumbnail.windowFrame, on: screen)
         } ?? NSScreen.main ?? NSScreen.screens[0]
         
         return (screen.frame, screen.visibleFrame)
@@ -71,21 +47,16 @@ struct ThumbnailButton: View {
         let (screenFrameCocoa, _) = targetScreenInfo
         let isActive = isOnActiveScreen
         
-        // We need Quartz coordinates for the screen frame to properly calculate relative position
-        // of the window frame (which is in Quartz coordinates).
-        let quartzY = primaryScreenHeight - (screenFrameCocoa.origin.y + screenFrameCocoa.height)
-        let screenFrameQuartz = CGRect(
-            x: screenFrameCocoa.origin.x,
-            y: quartzY,
-            width: screenFrameCocoa.width,
-            height: screenFrameCocoa.height
+        let screenFrameQuartz = CoordinateUtilities.convertCocoaToQuartz(
+            rect: screenFrameCocoa,
+            primaryScreenHeight: CoordinateUtilities.primaryScreenHeight
         )
         
         return ZStack {
             // Container representing the screen
             ZStack(alignment: .topLeading) {
                 // Screen Background
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: Constants.cornerRadius)
                     .fill(thumbnail.isLight ? Color.black.opacity(0.2) : Color.white.opacity(0.2))
                 GeometryReader { geo in
                     // Scale based on screen width vs container width
@@ -111,21 +82,22 @@ struct ThumbnailButton: View {
                         // Dim windows not on active screen
                         .opacity(isActive ? 1.0 : 0.6)
                         .saturation(isActive ? 1.0 : 0.6)
+                        .accessibilityLabel("Window Thumbnail for \(thumbnail.windowTitle)")
                 }
             }
             .aspectRatio(screenFrameCocoa.size, contentMode: .fit)
-            .frame(height: 80) // Fixed height for the thumbnail container
+            .frame(height: Constants.thumbHeight) // Fixed height for the thumbnail container
             .overlay {
                 ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: Constants.cornerRadius)
                         .stroke(
                             isActive
-                                ? (isHovered ? Color.white.opacity(1) : Color.white.opacity(0.6))
-                                : Color.white.opacity(0.2), // Dim border for inactive
+                                ? (isHovered ? Color.white.opacity(Constants.borderOpacHover) : Color.white.opacity(Constants.borderOpacActive))
+                                : Color.white.opacity(Constants.borderOpacInactive), // Dim border for inactive
                             lineWidth: isActive ? 1.0 : 0.5
                         )
                     Text(thumbnail.windowTitle)
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: Constants.titleFontSize, weight: .medium))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -142,7 +114,7 @@ struct ThumbnailButton: View {
                         .padding(6)
                         .opacity(isHovered ? 0 : 1)
                         .offset(y: isHovered ? 10 : 0)
-                        .animation(AnimationConfig.quickSpring, value: isHovered)
+                        .animation(Constants.animationSpring, value: isHovered)
                 }
             }
             // Tiling Options Grid Overlay
@@ -150,26 +122,26 @@ struct ThumbnailButton: View {
                 if isHovered {
                     // Darker background for better visibility of grid/highlight
                     Color.black.opacity(0.4)
-                        .transition(.opacity.animation(AnimationConfig.quickSpring))
+                        .transition(.opacity.animation(Constants.animationSpring))
                     
                     TilingGridOverlay { position in
                         onTileWindow(thumbnail.id, position)
                     }
-                    .transition(.opacity.combined(with: .scale(scale: 0.95)).animation(AnimationConfig.quickSpring))
+                    .transition(.opacity.combined(with: .scale(scale: 0.95)).animation(Constants.animationSpring))
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: Constants.cornerRadius))
             // Close Button Overlay
             .overlay(alignment: .topLeading) {
                 Button(action: {
-                    withAnimation(AnimationConfig.quickSpring) {
+                    withAnimation(Constants.animationSpring) {
                         onCloseWindow(thumbnail.id)
                     }
                 }) {
                     ZStack {
                         // Invisible larger hit target
                         Color.clear
-                            .frame(width: 24, height: 24)
+                            .frame(width: Constants.closeBtnSize, height: Constants.closeBtnSize)
                             .contentShape(Rectangle())
                         
                         Circle()
@@ -178,11 +150,11 @@ struct ThumbnailButton: View {
                                     ? Color.red 
                                     : Color.red.opacity(0.85)
                             )
-                            .frame(width: 18, height: 18)
+                            .frame(width: Constants.closeIconFrame, height: Constants.closeIconFrame)
                             .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1)
                         
                         Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: Constants.closeIconSize, weight: .bold))
                             .foregroundStyle(.white)
                     }
                 }
@@ -191,11 +163,12 @@ struct ThumbnailButton: View {
                 .offset(x: -6, y: -6) // Move to corner
                 .scaleEffect(isHovered ? (isCloseHovered ? 1.15 : 1.0) : 0.5)
                 .opacity(isHovered ? 1 : 0)
-                .animation(AnimationConfig.bouncySpring, value: isHovered)
+                .animation(Constants.animationBouncy, value: isHovered)
                 .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isCloseHovered)
                 .onHover { hovering in
                     isCloseHovered = hovering
                 }
+                .accessibilityLabel("Close Window")
             }
         }
         .scaleEffect(isPressed ? 0.93 : (isHovered ? 1.08 : 1.0))
@@ -210,14 +183,14 @@ struct ThumbnailButton: View {
             axis: (x: 1, y: 0, z: 0),
             perspective: 0.5
         )
-        .animation(AnimationConfig.bouncySpring, value: isHovered)
+        .animation(Constants.animationBouncy, value: isHovered)
         .animation(.spring(response: 0.15, dampingFraction: 0.6), value: isPressed)
         .zIndex(isHovered ? 1 : 0)
         // Expand hit area for hover to catch the overhanging button
         .padding(10)
         .contentShape(Rectangle())
         .onHover { hovering in
-            withAnimation(AnimationConfig.bouncySpring) {
+            withAnimation(Constants.animationBouncy) {
                 isHovered = hovering
             }
             if hovering {
@@ -297,6 +270,7 @@ private struct TilingGridOverlay: View {
         }
     }
     
+    // This could be moved to a helper, but pure conversion logic here is acceptable for now.
     func frameForPosition(_ position: WindowTilingPosition, in size: CGSize) -> CGRect {
         let width = size.width
         let height = size.height
