@@ -5,12 +5,7 @@ import Combine
 class PreviewOverlayWindow: ObservableObject {
     private var overlayWindow: NSWindow?
     
-    // We need a SideBarService instance to satisfy the EnvironmentObject requirement of LiveWindowPreview.
-    private let sideBarServiceStub: SideBarService = {
-        let service = SideBarService()
-        service.isVisible = true
-        return service
-    }()
+
     
     private var fadeAnimationTask: Task<Void, Never>?
     private var shouldKeepWindowOpen = false
@@ -169,8 +164,7 @@ class PreviewOverlayWindow: ObservableObject {
         
         let rootView = PreviewContent(
             thumbnail: thumbnail,
-            size: size,
-            sideBarService: sideBarServiceStub
+            size: size
         )
         
         if let hostingView = window.contentView as? NSHostingView<PreviewContent> {
@@ -187,7 +181,6 @@ class PreviewOverlayWindow: ObservableObject {
 private struct PreviewContent: View {
     let thumbnail: WindowThumbnail
     let size: CGSize
-    let sideBarService: SideBarService
     
     @State private var hasAppeared = false
     
@@ -200,7 +193,6 @@ private struct PreviewContent: View {
             windowTitle: thumbnail.windowTitle
         )
         .id(thumbnail.id) // Force recreation of StateObject when window ID changes
-        .environmentObject(sideBarService)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(
             RoundedRectangle(cornerRadius: 14)

@@ -185,7 +185,6 @@ struct LiveWindowPreview: View {
     
     @StateObject private var streamer: LiveWindowStreamer
     @Environment(\.scenePhase) private var scenePhase
-    @EnvironmentObject var sideBarService: SideBarService
     
     @State private var hasAppeared = false
     @State private var imageOpacity: Double = 0

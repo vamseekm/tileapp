@@ -30,7 +30,7 @@ struct RunningAppsScreen: View {
                                 viewModel.closeWindow(windowID: windowID)
                             },
                             onTileWindow: { windowID, position in
-                                viewModel.tileWindow(windowID: windowID, position: position)
+                                viewModel.tileWindow(windowID: windowID, position: position, targetScreen: sideBarService.activeScreen)
                             },
                             onDragStarted: {
                                 self.draggingAppId = app.id
@@ -165,8 +165,14 @@ struct RunningAppsScreen: View {
     }
     
     private func updateWindowSize() {
-        guard let window = hostWindow,
-              let screen = NSScreen.main else { return }
+        guard let window = hostWindow else { return }
+        
+        // Determine which screen to use:
+        // 1. If sidebar is visible, use the active screen tracked by service (where the user triggered it)
+        // 2. If sidebar is hiding/hidden, use the screen the window is currently on to avoid flying across displays
+        // 3. Fallback to main screen
+        let targetScreen = (sideBarService.isVisible ? sideBarService.activeScreen : window.screen) ?? NSScreen.main
+        guard let screen = targetScreen else { return }
         
         let isRightAligned = sideBarService.position == .right
         

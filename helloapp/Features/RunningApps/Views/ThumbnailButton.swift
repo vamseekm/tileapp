@@ -7,6 +7,8 @@ struct ThumbnailButton: View {
     let onTileWindow: (CGWindowID, WindowTilingPosition) -> Void
     @Binding var hoveredWindowTitle: String?
     @Binding var hoveredThumbnail: WindowThumbnail?
+    @EnvironmentObject var sideBarService: SideBarService
+    
     @State private var isPressed = false
     @State private var isHovered = false
     @State private var isCloseHovered = false
@@ -16,14 +18,42 @@ struct ThumbnailButton: View {
         NSScreen.screens.first?.frame.height ?? 1080
     }
     
+    // Check if the window is currently on the active sidebar screen
+    private var isOnActiveScreen: Bool {
+        guard let activeScreen = sideBarService.activeScreen else { return true } // Default to true if unsure
+        
+        let windowCenter = CGPoint(x: thumbnail.windowFrame.midX, y: thumbnail.windowFrame.midY)
+        
+        // Convert active screen frame to global coordinates (Quartz) if needed, 
+        // but NSScreen.frame is usually in Cocoa coordinates (origin bottom-left).
+        // WindowFrame is usually top-left origin (Quartz).
+        // Let's standardise on checking if the screen contains the center.
+        
+        // We compare against all screens to find "which screen is this window on", then compare that screen to activeScreen.
+        // Or simpler: check if active screen contains the window center.
+        
+        // Need to be careful with coordinate systems.
+        // thumbnail.windowFrame is typically from CGWindowInfo (Quartz: Origin Top-Left).
+        // NSScreen.frame is Cocoa (Origin Bottom-Left).
+        
+        let cocoaFrame = activeScreen.frame
+        let quartzY = primaryScreenHeight - (cocoaFrame.origin.y + cocoaFrame.height)
+        let activeScreenQuartzFrame = CGRect(
+             x: cocoaFrame.origin.x,
+             y: quartzY,
+             width: cocoaFrame.width,
+             height: cocoaFrame.height
+        )
+        
+        return activeScreenQuartzFrame.contains(windowCenter)
+    }
+    
     private var targetScreenInfo: (frame: CGRect, visibleFrame: CGRect) {
         let windowCenter = CGPoint(x: thumbnail.windowFrame.midX, y: thumbnail.windowFrame.midY)
         
         // Try to find which screen the window is on
         let screen = NSScreen.screens.first { screen in
             let cocoaFrame = screen.frame
-            // Convert Cocoa frame to Quartz for comparison with windowCenter
-            // Quartz Y = PrimaryScreenHeight - (Cocoa Y + Cocoa Height)
             let quartzY = primaryScreenHeight - (cocoaFrame.origin.y + cocoaFrame.height)
             let quartzFrame = CGRect(
                 x: cocoaFrame.origin.x,
@@ -39,6 +69,7 @@ struct ThumbnailButton: View {
     
     var body: some View {
         let (screenFrameCocoa, _) = targetScreenInfo
+        let isActive = isOnActiveScreen
         
         // We need Quartz coordinates for the screen frame to properly calculate relative position
         // of the window frame (which is in Quartz coordinates).
@@ -77,6 +108,9 @@ struct ThumbnailButton: View {
                             y: (relativeY * scale) + (thumbnail.windowFrame.height * scale / 2)
                         )
                         .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1)
+                        // Dim windows not on active screen
+                        .opacity(isActive ? 1.0 : 0.6)
+                        .saturation(isActive ? 1.0 : 0.6)
                 }
             }
             .aspectRatio(screenFrameCocoa.size, contentMode: .fit)
@@ -85,9 +119,10 @@ struct ThumbnailButton: View {
                 ZStack(alignment: .bottomLeading) {
                     RoundedRectangle(cornerRadius: 8)
                         .stroke(
-                            isHovered 
-                                ? Color.white.opacity(1)
-                                : Color.white.opacity(0.5),
+                            isActive
+                                ? (isHovered ? Color.white.opacity(1) : Color.white.opacity(0.6))
+                                : Color.white.opacity(0.2), // Dim border for inactive
+                            lineWidth: isActive ? 1.0 : 0.5
                         )
                     Text(thumbnail.windowTitle)
                         .font(.system(size: 9, weight: .medium))

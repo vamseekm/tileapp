@@ -100,12 +100,48 @@ class RunningAppsViewModel: ObservableObject {
                 }
                 .store(in: &cancellables)
         }
+        
+        // Listen for screen changes to pause monitoring to avoid "invalid display identifier" hangs
+        center.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .sink { [weak self] _ in
+                self?.handleScreenParametersChange()
+            }
+            .store(in: &cancellables)
+    }
+    
+    // MARK: - Screen Change Handling
+    
+    // Flag to pause updates during screen reconfiguration
+    private var isScreenConfiguring = false
+    private var screenConfigResetTask: DispatchWorkItem?
+    
+    @MainActor
+    private func handleScreenParametersChange() {
+        print("RunningAppsViewModel: Screen parameters changed. Pausing monitoring.")
+        isScreenConfiguring = true
+        
+        screenConfigResetTask?.cancel()
+        let task = DispatchWorkItem { [weak self] in
+            print("RunningAppsViewModel: Resuming monitoring.")
+            self?.isScreenConfiguring = false
+            // Trigger an immediate update once stabilized
+            Task { await self?.checkForUpdates() }
+        }
+        screenConfigResetTask = task
+        
+        // Wait 2 seconds for system to stabilize
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: task)
     }
     
     // MARK: - Core Update Logic
     
     @MainActor
     func checkForUpdates() async {
+        // Skip updates if screens are reconfiguring to prevent hangs
+        if isScreenConfiguring {
+            return
+        }
+    
         let workspace = NSWorkspace.shared
         let currentRunningApps = workspace.runningApplications
             .filter { $0.activationPolicy == .regular }
@@ -450,7 +486,7 @@ class RunningAppsViewModel: ObservableObject {
         }
     }
     
-    func tileWindow(windowID: CGWindowID, position: WindowTilingPosition) {
+    func tileWindow(windowID: CGWindowID, position: WindowTilingPosition, targetScreen: NSScreen? = nil) {
         guard let thumbnail = findThumbnail(windowID: windowID) else { return }
         
         // 1. Immediate State Update
@@ -458,7 +494,7 @@ class RunningAppsViewModel: ObservableObject {
         
         Task.detached {
             // 2. Perform Action
-            await WindowTilingService.tileWindow(windowID: windowID, thumbnail: thumbnail, position: position)
+            await WindowTilingService.tileWindow(windowID: windowID, thumbnail: thumbnail, position: position, targetScreen: targetScreen)
             
             await MainActor.run {
                 if let app = self.runningApps.first(where: { $0.processIdentifier == thumbnail.processID }) {

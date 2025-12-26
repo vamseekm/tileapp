@@ -8,17 +8,20 @@
 import AppKit
 import SwiftUI
 
-class EdgeTriggerWindow: NSWindow {
+class EdgeTriggerWindow: NSPanel {
     private var trackingArea: NSTrackingArea?
-    private let sideBarService: SideBarService
+    private weak var sideBarService: SideBarService?
+    private weak var targetScreen: NSScreen?
     
-    init(sideBarService: SideBarService) {
+    init(sideBarService: SideBarService, screen: NSScreen) {
         self.sideBarService = sideBarService
+        self.targetScreen = screen
         
-        // Create a borderless, transparent window
+        // Create a borderless, transparent panel
+        // We use .nonactivatingPanel to prevent it from stealing focus and to silence the console warning
         super.init(
             contentRect: .zero,
-            styleMask: [.borderless],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
@@ -30,7 +33,9 @@ class EdgeTriggerWindow: NSWindow {
         self.isOpaque = false
         self.hasShadow = false
         self.level = .floating // Above normal windows
-        self.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
+        self.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
+        self.isFloatingPanel = true
+        self.worksWhenModal = true
         self.ignoresMouseEvents = false // Must receive mouse events
         
         self.contentView = NSView()
@@ -39,21 +44,28 @@ class EdgeTriggerWindow: NSWindow {
         
         updateFrame()
         
-        // Listen for display changes
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(screenParametersDidChange),
-            name: NSApplication.didChangeScreenParametersNotification,
-            object: nil
-        )
+        updateFrame()
+        
+        // Removed: NotificationCenter observer for didChangeScreenParametersNotification.
+        // We now rely on SideBarService to manage lifecycle on screen changes.
     }
     
-    @objc private func screenParametersDidChange() {
-        updateFrame()
+    override func close() {
+        if let trackingArea = trackingArea {
+            contentView?.removeTrackingArea(trackingArea)
+        }
+        trackingArea = nil
+        super.close()
     }
     
     func updateFrame() {
-        guard let screen = NSScreen.main else { return }
+        guard let screen = targetScreen, let sideBarService = sideBarService else { return }
+        
+        // Safety check: Ensure the screen is still valid and in the list of connected screens
+        // Accessing frame of a disconnected screen can be problematic
+        guard NSScreen.screens.contains(screen) else {
+            return
+        }
         
         let width: CGFloat = 6
         let height: CGFloat = screen.frame.height * 0.6
@@ -146,12 +158,17 @@ class EdgeTriggerWindow: NSWindow {
             // We check proximity to the screen edge rather than just "inside the window frame"
             // because fast movements or exact edge pixels might be tricky with simple bounds checks.
             let location = NSEvent.mouseLocation
-            guard let screen = self.screen ?? NSScreen.main else { return }
+            guard let screen = self.targetScreen else { return }
+            
+            // Safety check: Ensure screen is still valid
+            if !NSScreen.screens.contains(screen) { return }
             
             let edgeThreshold: CGFloat = 20.0 // Allow some slop
             var isAtEdge = false
             
-            switch self.sideBarService.position {
+            guard let sideBarService = self.sideBarService else { return }
+            
+            switch sideBarService.position {
             case .left:
                 isAtEdge = location.x <= (screen.frame.minX + edgeThreshold)
             case .right:
@@ -164,7 +181,7 @@ class EdgeTriggerWindow: NSWindow {
                                       location.y <= (self.frame.maxY + verticalPadding)
             
             if isAtEdge && isVerticallyAligned {
-                self.sideBarService.showSideBar()
+                sideBarService.showSideBar(on: screen)
             }
         }
     }

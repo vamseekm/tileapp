@@ -17,7 +17,10 @@ class SideBarService: ObservableObject {
         }
     }
     
-    private var triggerWindow: EdgeTriggerWindow?
+    // The screen where the sidebar should currently appear
+    weak var activeScreen: NSScreen?
+    
+    private var triggerWindows: [EdgeTriggerWindow] = []
     private var isIntroAnimationActive = false
     
     // Config
@@ -31,7 +34,7 @@ class SideBarService: ObservableObject {
     @Published var position: SideBarPosition = .left {
         didSet {
             UserDefaults.standard.set(position.rawValue, forKey: "SideBarPosition")
-            triggerWindow?.updateFrame()
+            triggerWindows.forEach { $0.updateFrame() }
         }
     }
     
@@ -40,13 +43,22 @@ class SideBarService: ObservableObject {
            let loadedPosition = SideBarPosition(rawValue: savedPosition) {
             self.position = loadedPosition
         }
+        
+        // Listen for screen configuration changes to rebuild triggers
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screensDidChange),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
     }
     
     func playIntroAnimation() {
         isIntroAnimationActive = true
+        activeScreen = NSScreen.main // For intro, default to main screen
         
-        // Ensure trigger is hidden during intro
-        triggerWindow?.orderOut(nil)
+        // Ensure triggers are hidden during intro
+        triggerWindows.forEach { $0.orderOut(nil) }
         
         DispatchQueue.main.async {
             self.isVisible = true
@@ -56,7 +68,7 @@ class SideBarService: ObservableObject {
                 
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     self.isIntroAnimationActive = false
-                    self.setupTriggerWindow()
+                    self.setupTriggerWindows()
                 }
             }
         }
@@ -65,22 +77,61 @@ class SideBarService: ObservableObject {
     func startMonitoring() {
         // Called on app launch if not playing intro
         if !isIntroAnimationActive {
-            setupTriggerWindow()
+            setupTriggerWindows()
         }
     }
     
-    private func setupTriggerWindow() {
-        if triggerWindow == nil {
-            triggerWindow = EdgeTriggerWindow(sideBarService: self)
+    private var screenUpdateWorkItem: DispatchWorkItem?
+    
+    @objc private func screensDidChange() {
+        // Rebuild triggers when displays change
+        // Debounce the update to handle rapid-fire notifications and ensure screens are stable
+        screenUpdateWorkItem?.cancel()
+        
+        // Immediate cleanup: Remove existing triggers to prevent interaction with dead screens
+        triggerWindows.forEach { $0.close() }
+        triggerWindows.removeAll()
+        
+        // Immediate State Reset: Prevent UI from accessing dead screen frames during transition
+        // We set to nil (or main) immediately so any pending View updates default to a safe value
+        self.activeScreen = NSScreen.main
+        
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.setupTriggerWindows()
+            self?.activeScreen = NSScreen.main // Reset active screen to main on config change to be safe
         }
-        triggerWindow?.updateFrame()
-        triggerWindow?.orderFront(nil)
+        
+        screenUpdateWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: workItem)
     }
     
-    func showSideBar() {
+    private func setupTriggerWindows() {
+        // Clear existing triggers
+        triggerWindows.forEach { $0.close() }
+        triggerWindows.removeAll()
+        
+        // Create a trigger for each screen
+        for screen in NSScreen.screens {
+            let trigger = EdgeTriggerWindow(sideBarService: self, screen: screen)
+            trigger.updateFrame()
+            trigger.orderFront(nil)
+            triggerWindows.append(trigger)
+        }
+    }
+    
+    func showSideBar(on screen: NSScreen? = nil) {
         guard !isIntroAnimationActive else { return }
+        
+        // If a screen is specified, update activeScreen.
+        // If nil (e.g. keyboard shortcut?), fallback to main.
+        if let screen = screen {
+            self.activeScreen = screen
+        } else if self.activeScreen == nil {
+             self.activeScreen = NSScreen.main
+        }
+        
         isVisible = true
-        triggerWindow?.hide() // Smoothly hide trigger
+        triggerWindows.forEach { $0.hide() } // Smoothly hide triggers
     }
     
     func hideSideBar() {
@@ -99,14 +150,14 @@ class SideBarService: ObservableObject {
         
         if isHoveringSideBar {
             isVisible = true
-            triggerWindow?.hide() // Hide trigger when sidebar is interacted with
+            triggerWindows.forEach { $0.hide() }
         } else {
             // Schedule a delayed hide
             let workItem = DispatchWorkItem { [weak self] in
                 guard let self = self else { return }
                 if !self.isHoveringSideBar {
                     self.isVisible = false
-                    self.triggerWindow?.show() // Show trigger when sidebar hides
+                    self.triggerWindows.forEach { $0.show() }
                 }
             }
             

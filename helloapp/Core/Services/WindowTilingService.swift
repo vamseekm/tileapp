@@ -18,7 +18,7 @@ enum WindowTilingPosition {
 
 struct WindowTilingService {
     
-    static func tileWindow(windowID: CGWindowID, thumbnail: WindowThumbnail, position: WindowTilingPosition) async {
+    static func tileWindow(windowID: CGWindowID, thumbnail: WindowThumbnail, position: WindowTilingPosition, targetScreen: NSScreen? = nil) async {
         print("WindowTilingService: Tiling window ID: \(windowID) to \(position)")
         
         // 1. Find the window
@@ -28,8 +28,14 @@ struct WindowTilingService {
         }
         
         // 2. Determine Screen
-        let windowCenter = CGPoint(x: thumbnail.windowFrame.midX, y: thumbnail.windowFrame.midY)
-        let screen = NSScreen.screens.first { $0.frame.contains(windowCenter) } ?? NSScreen.main ?? NSScreen.screens[0]
+        // Use provided target screen, or find screen containing window center, or fallback to main/first
+        let screen: NSScreen
+        if let target = targetScreen {
+            screen = target
+        } else {
+            let windowCenter = CGPoint(x: thumbnail.windowFrame.midX, y: thumbnail.windowFrame.midY)
+            screen = NSScreen.screens.first { $0.frame.contains(windowCenter) } ?? NSScreen.main ?? NSScreen.screens[0]
+        }
         let visibleFrame = screen.visibleFrame
         
         // 3. Calculate new frame (Cocoa coordinates)
