@@ -4,6 +4,9 @@
 //
 //  Created by Buddy on 19/11/25.
 //
+//  Manages sidebar visibility, position (left/right), and coordinates
+//  with EdgeTriggerWindow instances to show/hide the sidebar on hover.
+//
 
 import AppKit
 import Combine
@@ -36,6 +39,10 @@ class SideBarService: ObservableObject {
             UserDefaults.standard.set(position.rawValue, forKey: "SideBarPosition")
             triggerWindows.forEach { $0.updateFrame() }
         }
+    }
+    
+    func togglePosition() {
+        position = position == .left ? .right : .left
     }
     
     init() {

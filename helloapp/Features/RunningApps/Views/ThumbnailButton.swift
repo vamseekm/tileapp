@@ -1,3 +1,11 @@
+//
+//  ThumbnailButton.swift
+//  helloapp
+//
+//  Displays a window thumbnail with hover effects, close button, and
+//  a 3x3 tiling grid overlay for window positioning actions.
+//
+
 import SwiftUI
 
 struct ThumbnailButton: View {
@@ -79,9 +87,9 @@ struct ThumbnailButton: View {
                             y: (relativeY * scale) + (thumbnail.windowFrame.height * scale / 2)
                         )
                         .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1)
-                        // Dim windows not on active screen
-                        .opacity(isActive ? 1.0 : 0.6)
-                        .saturation(isActive ? 1.0 : 0.6)
+                        // Make inactive windows grayscale
+                        .saturation(isActive ? 1.0 : 0.0)
+                        .opacity(isActive ? 1.0 : 0.5)
                         .accessibilityLabel("Window Thumbnail for \(thumbnail.windowTitle)")
                 }
             }
@@ -89,6 +97,12 @@ struct ThumbnailButton: View {
             .frame(height: Constants.thumbHeight) // Fixed height for the thumbnail container
             .overlay {
                 ZStack(alignment: .bottomLeading) {
+                    // Cyan glow for active windows
+                    if isActive {
+                        RoundedRectangle(cornerRadius: Constants.cornerRadius)
+                            .stroke(Color.cyan, lineWidth: 2)
+                            .shadow(color: Color.cyan.opacity(0.6), radius: 4)
+                    }
                     RoundedRectangle(cornerRadius: Constants.cornerRadius)
                         .stroke(
                             isActive

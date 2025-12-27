@@ -4,6 +4,9 @@
 //
 //  Created by Buddy on 19/11/25.
 //
+//  An invisible NSPanel that sits at the screen edge. When the mouse
+//  enters the trigger zone, it signals SideBarService to show the sidebar.
+//
 
 import AppKit
 import SwiftUI

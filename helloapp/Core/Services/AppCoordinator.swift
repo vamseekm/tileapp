@@ -1,3 +1,11 @@
+//
+//  AppCoordinator.swift
+//  helloapp
+//
+//  Manages app-wide state coordination, including permissions status
+//  and navigation between different views.
+//
+
 import SwiftUI
 import Combine
 

@@ -1,3 +1,11 @@
+//
+//  helloappApp.swift
+//  helloapp
+//
+//  Main application entry point. Defines the App struct, window groups,
+//  menu bar extra, and injects environment objects.
+//
+
 import SwiftUI
 import AppKit
 
@@ -8,16 +16,7 @@ struct helloappApp: App {
     
     init() {
         // Terminate other instances of the app
-        if let bundleID = Bundle.main.bundleIdentifier {
-            let otherApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-            let currentApp = NSRunningApplication.current
-            
-            for app in otherApps {
-                if app.processIdentifier != currentApp.processIdentifier {
-                    app.terminate()
-                }
-            }
-        }
+        AppUtilities.terminateOtherInstances()
     }
     
     var body: some Scene {
@@ -54,7 +53,7 @@ struct MenuBarContent: View {
     
     var body: some View {
         Button(sideBarService.position == .left ? "Move to right" : "Move to left") {
-            sideBarService.position = sideBarService.position == .left ? .right : .left
+            sideBarService.togglePosition()
         }
         
         Button("Settings...") {
