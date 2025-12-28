@@ -17,7 +17,7 @@ final class EdgeTriggerWindow: NSPanel {
     private weak var targetScreen: NSScreen?
     
     private enum Constants {
-        static let width: CGFloat = 6
+        static let width: CGFloat = 10
         static let edgeThreshold: CGFloat = 20.0
         static let verticalPadding: CGFloat = 50.0
         static let animationDuration: TimeInterval = 0.2
@@ -80,9 +80,9 @@ final class EdgeTriggerWindow: NSPanel {
         
         switch sideBarService.position {
         case .left:
-            x = screen.frame.minX
+            x = screen.frame.minX - Constants.width/2
         case .right:
-            x = screen.frame.maxX - Constants.width
+            x = screen.frame.maxX - Constants.width/2
         }
         
         // Vertically centered
@@ -94,7 +94,7 @@ final class EdgeTriggerWindow: NSPanel {
         // We want the window to have full rounded corners (pill shape).
         
         self.contentView?.wantsLayer = true
-        self.contentView?.layer?.cornerRadius = Constants.width / 2
+        self.contentView?.layer?.cornerRadius = Constants.width / 3
         self.contentView?.layer?.masksToBounds = true
         
         updateTrackingArea()
