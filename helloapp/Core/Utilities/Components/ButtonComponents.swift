@@ -66,9 +66,9 @@ struct QuitButton: View {
             }
         }
         .buttonStyle(.plain)
-        .scaleEffect(isPressed ? 0.85 : (isHovered ? 1.1 : 1.0))
+        .scaleEffect(isPressed ? 0.9 : (isHovered ? 1.05 : 1.0))
         .animation(AnimationConfig.bouncySpring, value: isHovered)
-        .animation(.spring(response: 0.2, dampingFraction: 0.5), value: isPressed)
+        .animation(.spring(response: 0.2, dampingFraction: 0.7), value: isPressed)
         .onHover { hovering in
             isHovered = hovering
             if hovering {
@@ -91,7 +91,7 @@ struct IconButton: View {
     let systemName: String
     let action: () -> Void
     var color: Color = .primary
-    var hoverColor: Color = .blue
+    var hoverColor: Color = .accentColor
     var size: CGFloat = 16
 
     @State private var isHovered = false
@@ -117,9 +117,9 @@ struct IconButton: View {
                 )
         }
         .buttonStyle(.plain)
-        .scaleEffect(isPressed ? 0.85 : (isHovered ? 1.1 : 1.0))
+        .scaleEffect(isPressed ? 0.9 : (isHovered ? 1.05 : 1.0))
         .animation(AnimationConfig.quickSpring, value: isHovered)
-        .animation(.spring(response: 0.15, dampingFraction: 0.6), value: isPressed)
+        .animation(.spring(response: 0.15, dampingFraction: 0.7), value: isPressed)
         .onHover { hovering in
             isHovered = hovering
         }

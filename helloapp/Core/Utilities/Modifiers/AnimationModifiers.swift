@@ -11,26 +11,36 @@ import SwiftUI
 
 enum AnimationConfig {
     static let springResponse: CGFloat = 0.35
-    static let springDamping: CGFloat = 0.65
-    static let quickSpring = Animation.spring(response: 0.25, dampingFraction: 0.7)
-    static let smoothSpring = Animation.spring(response: 0.4, dampingFraction: 0.75)
-    static let bouncySpring = Animation.spring(response: 0.35, dampingFraction: 0.6)
-    static let gentleSpring = Animation.spring(response: 0.5, dampingFraction: 0.8)
+    static let springDamping: CGFloat = 0.7
+    static let quickSpring = Animation.spring(response: 0.25, dampingFraction: 0.75)
+    static let smoothSpring = Animation.spring(response: 0.35, dampingFraction: 0.8)
+    static let bouncySpring = Animation.spring(response: 0.3, dampingFraction: 0.7)
+    static let gentleSpring = Animation.spring(response: 0.45, dampingFraction: 0.85)
+
+    /// Returns appropriate animation based on reduce motion preference
+    static func animation(_ animation: Animation, reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : animation
+    }
 }
 
 // MARK: - Bounce In Effect
 
 struct BounceInModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
     let delay: Double
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(hasAppeared ? 1.0 : 0.5)
+            .scaleEffect(hasAppeared ? 1.0 : (reduceMotion ? 1.0 : 0.5))
             .opacity(hasAppeared ? 1.0 : 0)
             .onAppear {
-                withAnimation(AnimationConfig.bouncySpring.delay(delay)) {
+                if reduceMotion {
                     hasAppeared = true
+                } else {
+                    withAnimation(AnimationConfig.bouncySpring.delay(delay)) {
+                        hasAppeared = true
+                    }
                 }
             }
     }
@@ -39,6 +49,7 @@ struct BounceInModifier: ViewModifier {
 // MARK: - Slide In Effect
 
 struct SlideInModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
     let edge: Edge
     let delay: Double
@@ -54,11 +65,15 @@ struct SlideInModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .offset(hasAppeared ? .zero : offset)
+            .offset(hasAppeared ? .zero : (reduceMotion ? .zero : offset))
             .opacity(hasAppeared ? 1.0 : 0)
             .onAppear {
-                withAnimation(AnimationConfig.smoothSpring.delay(delay)) {
+                if reduceMotion {
                     hasAppeared = true
+                } else {
+                    withAnimation(AnimationConfig.smoothSpring.delay(delay)) {
+                        hasAppeared = true
+                    }
                 }
             }
     }

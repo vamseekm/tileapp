@@ -71,10 +71,14 @@ class PreviewOverlayWindow: ObservableObject {
         let targetWidth = w * scale
         let targetHeight = h * scale
         
-        // Center the window in available space
-        let x = availableRect.midX - (targetWidth / 2)
-        let y = availableRect.midY - (targetHeight / 2)
-        let targetRect = NSRect(x: x, y: y, width: targetWidth, height: targetHeight)
+        // Center the window in available space (account for all padding and title bar)
+        let horizontalPadding = (PreviewContent.glowPadding + PreviewContent.framePadding) * 2
+        let verticalPadding = (PreviewContent.glowPadding * 2) + PreviewContent.framePadding + PreviewContent.titleBarHeight
+        let totalWidth = targetWidth + horizontalPadding
+        let totalHeight = targetHeight + verticalPadding
+        let x = availableRect.midX - (totalWidth / 2)
+        let y = availableRect.midY - (totalHeight / 2)
+        let targetRect = NSRect(x: x, y: y, width: totalWidth, height: totalHeight)
         
         let targetSize = CGSize(width: targetWidth, height: targetHeight)
         updateContent(thumbnail: thumbnail, size: targetSize)
@@ -92,10 +96,10 @@ class PreviewOverlayWindow: ObservableObject {
         } else {
             // Initial appearance with scale animation
             let startRect = NSRect(
-                x: targetRect.midX - targetRect.width * 0.45,
-                y: targetRect.midY - targetRect.height * 0.45,
-                width: targetRect.width * 0.9,
-                height: targetRect.height * 0.9
+                x: targetRect.midX - totalWidth * 0.45,
+                y: targetRect.midY - totalHeight * 0.45,
+                width: totalWidth * 0.9,
+                height: totalHeight * 0.9
             )
             
             window.setFrame(startRect, display: true)
@@ -153,9 +157,9 @@ class PreviewOverlayWindow: ObservableObject {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.level = .floating
-        window.hasShadow = true
+        window.hasShadow = false // Disable window shadow, we use SwiftUI shadows
         window.ignoresMouseEvents = true // Pass through clicks
-        
+
         self.overlayWindow = window
     }
     
@@ -171,43 +175,82 @@ class PreviewOverlayWindow: ObservableObject {
             hostingView.rootView = rootView
         } else {
             let hostingView = NSHostingView(rootView: rootView)
+            hostingView.wantsLayer = true
+            hostingView.layer?.backgroundColor = .clear
             window.contentView = hostingView
         }
         
-        window.setContentSize(NSSize(width: size.width, height: size.height))
+        let horizontalPadding = (PreviewContent.glowPadding + PreviewContent.framePadding) * 2
+        let verticalPadding = (PreviewContent.glowPadding * 2) + PreviewContent.framePadding + PreviewContent.titleBarHeight
+        window.setContentSize(NSSize(width: size.width + horizontalPadding, height: size.height + verticalPadding))
     }
 }
 
 private struct PreviewContent: View {
     let thumbnail: WindowThumbnail
     let size: CGSize
-    
+
+    static let framePadding: CGFloat = 8 // Glass frame padding
+    static let glowPadding: CGFloat = 50 // Space for glow/shadow effects
+    static let titleBarHeight: CGFloat = 38 // Title bar height
+
     @State private var hasAppeared = false
-    
+
+    private var appName: String? {
+        NSRunningApplication(processIdentifier: thumbnail.processID)?.localizedName
+    }
+
     var body: some View {
-        LiveWindowPreview(
-            windowID: thumbnail.id,
-            initialImage: thumbnail.image,
-            isHovered: true, // Always animate in large preview
-            windowFrame: thumbnail.windowFrame,
-            windowTitle: thumbnail.windowTitle
-        )
-        .id(thumbnail.id) // Force recreation of StateObject when window ID changes
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(
+        VStack(spacing: 0) {
+            // Title bar
+            HStack(spacing: 6) {
+                if !thumbnail.windowTitle.isEmpty {
+                    Text(thumbnail.windowTitle)
+                        .fontWeight(.medium)
+                }
+                if let appName = appName {
+                    Text("—")
+                        .foregroundStyle(.white.opacity(0.5))
+                    Text(appName)
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+                Spacer()
+            }
+            .font(.callout)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(Color.white.opacity(0.1))
+                    .frame(height: 0.5)
+            }
+
+            // Preview content
+            LiveWindowPreview(
+                windowID: thumbnail.id,
+                initialImage: thumbnail.image,
+                isHovered: true, // Always animate in large preview
+                windowFrame: thumbnail.windowFrame,
+                windowTitle: thumbnail.windowTitle,
+                appName: appName
+            )
+            .id(thumbnail.id) // Force recreation of StateObject when window ID changes
+            .frame(width: size.width, height: size.height)
+            .padding(Self.framePadding)
+        }
+        .background {
             RoundedRectangle(cornerRadius: 14)
-                .stroke(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.3), Color.white.opacity(0.1)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        )
-        .shadow(color: .black.opacity(0.4), radius: 30, y: 10)
-        .shadow(color: .black.opacity(0.2), radius: 10, y: 5)
-        .frame(width: size.width, height: size.height)
+                .fill(.ultraThinMaterial)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+        }
+        .padding(Self.glowPadding) // Extra space for glow/shadow
         .scaleEffect(hasAppeared ? 1.0 : 0.95)
         .opacity(hasAppeared ? 1.0 : 0)
         .onAppear {

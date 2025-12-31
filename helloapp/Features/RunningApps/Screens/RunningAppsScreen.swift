@@ -87,6 +87,11 @@ struct RunningAppsScreen: View {
         }
         .ignoresSafeArea()
         .background(sidebarBackground)
+        .clipShape(sidebarShape)
+        .overlay {
+            sidebarShape
+                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+        }
         .background { WindowAccessor { self.hostWindow = $0 } }
         .onAppear {
             setupWindow()
@@ -165,14 +170,24 @@ struct RunningAppsScreen: View {
         viewModel.startMonitoring()
     }
 
-    private var sidebarBackground: Color {
+    private var sidebarShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: sideBarService.position == .right ? AppConstants.Layout.sidebarCornerRadius : 0,
+            bottomLeadingRadius: sideBarService.position == .right ? AppConstants.Layout.sidebarCornerRadius : 0,
+            bottomTrailingRadius: sideBarService.position == .left ? AppConstants.Layout.sidebarCornerRadius : 0,
+            topTrailingRadius: sideBarService.position == .left ? AppConstants.Layout.sidebarCornerRadius : 0
+        )
+    }
+
+    @ViewBuilder
+    private var sidebarBackground: some View {
         switch settings.sidebarOpacity {
         case .transparent:
-            return Color.clear
+            Color.clear
         case .semiTransparent:
-            return Color(nsColor: NSColor(calibratedWhite: 0.15, alpha: 0.7))
+            Rectangle().fill(.ultraThinMaterial)
         case .opaque:
-            return Color(nsColor: NSColor(calibratedWhite: 0.15, alpha: 1.0))
+            Rectangle().fill(.regularMaterial)
         }
     }
 

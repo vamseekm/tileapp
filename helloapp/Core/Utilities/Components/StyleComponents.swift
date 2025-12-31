@@ -32,7 +32,7 @@ struct PillButtonStyle: ButtonStyle {
                     .fill(
                         isDestructive
                             ? (configuration.isPressed ? Color.red.opacity(0.8) : Color.red)
-                            : (configuration.isPressed ? Color.blue.opacity(0.8) : Color.blue)
+                            : (configuration.isPressed ? Color.accentColor.opacity(0.8) : Color.accentColor)
                     )
             )
             .foregroundStyle(.white)
@@ -44,7 +44,7 @@ struct PillButtonStyle: ButtonStyle {
 // MARK: - Soft Button Style
 
 struct SoftButtonStyle: ButtonStyle {
-    var color: Color = .blue
+    var color: Color = .accentColor
 
     @State private var isHovered = false
 

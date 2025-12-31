@@ -14,10 +14,10 @@ struct AppIconView: View {
                 Image(nsImage: icon)
                     .resizable()
                     .frame(width: 48, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color.white.opacity(isHovered ? 0.3 : 0), lineWidth: 1.5)
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.white.opacity(isHovered ? 0.2 : 0), lineWidth: 1)
                     )
             } else {
                 Image(systemName: "app.fill")
@@ -26,14 +26,9 @@ struct AppIconView: View {
                     .foregroundStyle(.gray)
             }
         }
-        .scaleEffect(isPressed ? 0.9 : (isHovered ? 1.1 : 1.0))
-        .shadow(color: isHovered ? Color.white.opacity(0.2) : .clear, radius: isHovered ? 8 : 0)
-        .brightness(isHovered ? 0.05 : 0)
-        .rotation3DEffect(
-            .degrees(isHovered ? 5 : 0),
-            axis: (x: 0, y: 1, z: 0),
-            perspective: 0.5
-        )
+        .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.05 : 1.0))
+        .shadow(color: isHovered ? Color.white.opacity(0.15) : .clear, radius: isHovered ? 6 : 0)
+        .brightness(isHovered ? 0.03 : 0)
         .animation(AnimationConfig.bouncySpring, value: isHovered)
         .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isPressed)
         .onHover { hovering in

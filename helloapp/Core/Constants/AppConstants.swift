@@ -55,6 +55,9 @@ enum AppConstants {
 
         /// Thumbnail height
         static let thumbnailHeight: CGFloat = 80
+
+        /// Sidebar corner radius (Apple standard large radius)
+        static let sidebarCornerRadius: CGFloat = 12
     }
 
     // MARK: - Animation Timing

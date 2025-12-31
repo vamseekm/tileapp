@@ -28,7 +28,7 @@ struct ThumbnailButton: View {
         static let borderOpacInactive: CGFloat = 0.2
         static let borderOpacActive: CGFloat = 0.6
         static let borderOpacHover: CGFloat = 1.0
-        static let titleFontSize: CGFloat = 9
+        static let titleFontSize: CGFloat = 11
         static let closeBtnSize: CGFloat = 24
         static let closeIconFrame: CGFloat = 18
         static let closeIconSize: CGFloat = 8
@@ -97,11 +97,11 @@ struct ThumbnailButton: View {
             .frame(height: Constants.thumbHeight) // Fixed height for the thumbnail container
             .overlay {
                 ZStack(alignment: .bottomLeading) {
-                    // Cyan glow for active windows
+                    // Accent glow for active windows
                     if isActive {
                         RoundedRectangle(cornerRadius: Constants.cornerRadius)
-                            .stroke(Color.cyan, lineWidth: 2)
-                            .shadow(color: Color.cyan.opacity(0.6), radius: 4)
+                            .stroke(Color.accentColor, lineWidth: 2)
+                            .shadow(color: Color.accentColor.opacity(0.6), radius: 4)
                     }
                     RoundedRectangle(cornerRadius: Constants.cornerRadius)
                         .stroke(
@@ -160,22 +160,25 @@ struct ThumbnailButton: View {
                         
                         Circle()
                             .fill(
-                                isCloseHovered 
-                                    ? Color.red 
+                                isCloseHovered
+                                    ? Color.red
                                     : Color.red.opacity(0.85)
                             )
                             .frame(width: Constants.closeIconFrame, height: Constants.closeIconFrame)
                             .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1)
-                        
-                        Image(systemName: "xmark")
-                            .font(.system(size: Constants.closeIconSize, weight: .bold))
-                            .foregroundStyle(.white)
+                            .overlay {
+                                ZStack {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(.white)
+                                }
+                            }
                     }
                 }
                 .buttonStyle(.plain)
                 .padding(2)
                 .offset(x: -6, y: -6) // Move to corner
-                .scaleEffect(isHovered ? (isCloseHovered ? 1.15 : 1.0) : 0.5)
+                .scaleEffect(isHovered ? (isCloseHovered ? 1.08 : 1.0) : 0.5)
                 .opacity(isHovered ? 1 : 0)
                 .animation(Constants.animationBouncy, value: isHovered)
                 .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isCloseHovered)
@@ -185,17 +188,12 @@ struct ThumbnailButton: View {
                 .accessibilityLabel("Close Window")
             }
         }
-        .scaleEffect(isPressed ? 0.93 : (isHovered ? 1.08 : 1.0))
+        .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.03 : 1.0))
         .shadow(
             color: isHovered ? Color.white.opacity(0.15) : .clear,
             radius: isHovered ? 12 : 0,
             x: 0,
             y: isHovered ? 4 : 0
-        )
-        .rotation3DEffect(
-            .degrees(isHovered ? 2 : 0),
-            axis: (x: 1, y: 0, z: 0),
-            perspective: 0.5
         )
         .animation(Constants.animationBouncy, value: isHovered)
         .animation(.spring(response: 0.15, dampingFraction: 0.6), value: isPressed)
@@ -244,13 +242,11 @@ private struct TilingGridOverlay: View {
             if let hovered = hoveredPosition {
                 GeometryReader { geo in
                     let frame = frameForPosition(hovered, in: geo.size)
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(
-                            Color.cyan.opacity(0.66),
-                        )
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.accentColor.opacity(0.5))
                         .frame(width: frame.width, height: frame.height)
                         .position(x: frame.midX, y: frame.midY)
-                        .shadow(color: Color.blue.opacity(0.3), radius: 8)
+                        .shadow(color: Color.accentColor.opacity(0.3), radius: 8)
                         // Add a smooth animation for the highlight transition
                         .animation(AnimationConfig.quickSpring, value: hoveredPosition)
                 }

@@ -48,14 +48,7 @@ struct AppRowView: View {
         .frame(maxWidth: .infinity, alignment: sideBarService.position == .right ? .trailing : .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 2)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(Color.white.opacity(isHovered ? 0.08 : 0))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(Color.white.opacity(isHovered ? 0.12 : 0), lineWidth: 1)
-                )
-        )
+        .background(Color.white.opacity(isHovered ? 0.08 : 0.04))
         .scaleEffect(hasAppeared ? 1.0 : 0.95)
         .opacity(hasAppeared ? 1.0 : 0)
         .offset(x: hasAppeared ? 0 : (sideBarService.position == .left ? -20 : 20))

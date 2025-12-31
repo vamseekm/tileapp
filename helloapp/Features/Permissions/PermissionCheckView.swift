@@ -17,7 +17,7 @@ struct PermissionCheckView: View {
                     Circle()
                         .fill(
                             LinearGradient(
-                                colors: [Color.blue.opacity(0.2), Color.purple.opacity(0.1)],
+                                colors: [Color.accentColor.opacity(0.2), Color.accentColor.opacity(0.1)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -29,7 +29,7 @@ struct PermissionCheckView: View {
                         .font(.system(size: 36, weight: .medium))
                         .foregroundStyle(
                             LinearGradient(
-                                colors: [.blue, .purple],
+                                colors: [.accentColor, .accentColor.opacity(0.7)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -169,13 +169,13 @@ struct PermissionRow: View {
         HStack(spacing: 16) {
             // Icon
             ZStack {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isGranted ? Color.green.opacity(0.15) : Color.blue.opacity(0.1))
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(isGranted ? Color.green.opacity(0.15) : Color.accentColor.opacity(0.1))
                     .frame(width: 44, height: 44)
                 
                 Image(systemName: iconName)
                     .font(.system(size: 20))
-                    .foregroundStyle(isGranted ? .green : .blue)
+                    .foregroundStyle(isGranted ? .green : .accentColor)
             }
             
             VStack(alignment: .leading, spacing: 4) {
@@ -224,18 +224,12 @@ struct PermissionRow: View {
                         .padding(.vertical, 8)
                         .background(
                             Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [.blue, .blue.opacity(0.8)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
+                                .fill(Color.accentColor)
                         )
-                        .shadow(color: .blue.opacity(isHovered ? 0.4 : 0.2), radius: isHovered ? 8 : 4, y: 2)
+                        .shadow(color: Color.accentColor.opacity(isHovered ? 0.4 : 0.2), radius: isHovered ? 8 : 4, y: 2)
                 }
                 .buttonStyle(.plain)
-                .scaleEffect(isPressed ? 0.92 : (isHovered ? 1.05 : 1.0))
+                .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.02 : 1.0))
                 .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isPressed)
                 .animation(AnimationConfig.quickSpring, value: isHovered)
                 .onHover { hovering in
@@ -245,20 +239,20 @@ struct PermissionRow: View {
         }
         .padding(16)
         .background(
-            RoundedRectangle(cornerRadius: 14)
+            RoundedRectangle(cornerRadius: 12)
                 .fill(Color(nsColor: .controlBackgroundColor))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14)
+                    RoundedRectangle(cornerRadius: 12)
                         .stroke(
                             isGranted 
                                 ? Color.green.opacity(0.3) 
-                                : (isHovered ? Color.blue.opacity(0.3) : Color.gray.opacity(0.2)),
+                                : (isHovered ? Color.accentColor.opacity(0.3) : Color.gray.opacity(0.2)),
                             lineWidth: 1
                         )
                 )
                 .shadow(color: .black.opacity(0.05), radius: 4, y: 2)
         )
-        .scaleEffect(isHovered && !isGranted ? 1.01 : 1.0)
+        .scaleEffect(isHovered && !isGranted ? 1.005 : 1.0)
         .animation(AnimationConfig.quickSpring, value: isHovered)
         .animation(AnimationConfig.smoothSpring, value: isGranted)
         .onHover { hovering in

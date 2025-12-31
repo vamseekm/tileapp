@@ -182,19 +182,21 @@ struct LiveWindowPreview: View {
     let isHovered: Bool
     let windowFrame: CGRect?
     let windowTitle: String?
-    
+    let appName: String?
+
     @StateObject private var streamer: LiveWindowStreamer
     @Environment(\.scenePhase) private var scenePhase
-    
+
     @State private var hasAppeared = false
     @State private var imageOpacity: Double = 0
-    
-    init(windowID: CGWindowID, initialImage: NSImage, isHovered: Bool, windowFrame: CGRect? = nil, windowTitle: String? = nil) {
+
+    init(windowID: CGWindowID, initialImage: NSImage, isHovered: Bool, windowFrame: CGRect? = nil, windowTitle: String? = nil, appName: String? = nil) {
         self.windowID = windowID
         self.initialImage = initialImage
         self.isHovered = isHovered
         self.windowFrame = windowFrame
         self.windowTitle = windowTitle
+        self.appName = appName
         _streamer = StateObject(wrappedValue: LiveWindowStreamer(windowID: windowID))
     }
     
@@ -206,28 +208,9 @@ struct LiveWindowPreview: View {
         // Current frame with smooth transition
         Image(nsImage: displayImage)
             .resizable()
-            .ignoresSafeArea()
+            .aspectRatio(contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
             .opacity(imageOpacity)
-        .overlay(alignment: .bottomTrailing) {
-            if let frame = windowFrame {
-                WindowPositionView(windowFrame: frame, windowTitle: windowTitle)
-                    .frame(width: 140) // Fixed width for mini-map, height auto-scales
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Material.ultraThinMaterial)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.white.opacity(0.15), lineWidth: 1)
-                            )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .padding(12)
-                    .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
-                    .opacity(hasAppeared ? 1 : 0)
-                    .offset(x: hasAppeared ? 0 : 20, y: hasAppeared ? 0 : 20)
-                    .animation(AnimationConfig.smoothSpring.delay(0.2), value: hasAppeared)
-            }
-        }
         .onAppear {
             withAnimation(AnimationConfig.smoothSpring) {
                 hasAppeared = true
@@ -305,7 +288,7 @@ struct PreviewLoadingView: View {
                 rotation = 360
             }
             withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) {
-                pulseScale = 1.1
+                pulseScale = 1.05
             }
         }
     }

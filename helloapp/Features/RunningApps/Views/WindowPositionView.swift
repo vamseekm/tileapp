@@ -3,104 +3,56 @@ import SwiftUI
 struct WindowPositionView: View {
     let windowFrame: CGRect
     let windowTitle: String?
-    
+
     @State private var animatedFrame: CGRect = .zero
     @State private var hasAppeared = false
-    
-    private var primaryScreenHeight: CGFloat {
-        NSScreen.screens.first?.frame.height ?? 1080
-    }
-    
-    private var targetScreenInfo: (frame: CGRect, visibleFrame: CGRect) {
-        let windowCenter = CGPoint(x: windowFrame.midX, y: windowFrame.midY)
-        
-        // Try to find which screen the window is on
+
+    private static let inset: CGFloat = 6
+
+    private var targetScreenInfo: (frame: CGRect, screenFrameQuartz: CGRect) {
         let screen = NSScreen.screens.first { screen in
-            let cocoaFrame = screen.frame
-            // Convert Cocoa frame to Quartz for comparison with windowCenter
-            // Quartz Y = PrimaryScreenHeight - (Cocoa Y + Cocoa Height)
-            let quartzY = primaryScreenHeight - (cocoaFrame.origin.y + cocoaFrame.height)
-            let quartzFrame = CGRect(
-                x: cocoaFrame.origin.x,
-                y: quartzY,
-                width: cocoaFrame.width,
-                height: cocoaFrame.height
-            )
-            return quartzFrame.contains(windowCenter)
+            CoordinateUtilities.isWindow(windowFrame, on: screen)
         } ?? NSScreen.main ?? NSScreen.screens[0]
-        
-        return (screen.frame, screen.visibleFrame)
-    }
-    
-    var body: some View {
-        let (screenFrameCocoa, _) = targetScreenInfo
-        
-        // We need Quartz coordinates for the screen frame
-        let quartzY = primaryScreenHeight - (screenFrameCocoa.origin.y + screenFrameCocoa.height)
-        let screenFrameQuartz = CGRect(
-            x: screenFrameCocoa.origin.x,
-            y: quartzY,
-            width: screenFrameCocoa.width,
-            height: screenFrameQuartzHeight(cocoaFrame: screenFrameCocoa)
+
+        let screenFrameQuartz = CoordinateUtilities.convertCocoaToQuartz(
+            rect: screen.frame,
+            primaryScreenHeight: CoordinateUtilities.primaryScreenHeight
         )
-        
+
+        return (screen.frame, screenFrameQuartz)
+    }
+
+    var body: some View {
+        let (screenFrameCocoa, screenFrameQuartz) = targetScreenInfo
+
+        // Outer container with padding creates the "frame" effect
         GeometryReader { geo in
-            ZStack(alignment: .topLeading) {
-                // Screen Background with subtle gradient
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.black.opacity(0.7), Color.black.opacity(0.5)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(Color.white.opacity(0.15), lineWidth: 1)
-                    )
-                
-                // Window Indicator with smooth animation
-                let scale = geo.size.width / screenFrameQuartz.width
-                let relativeX = animatedFrame.minX - screenFrameQuartz.minX
-                let relativeY = animatedFrame.minY - screenFrameQuartz.minY
-                
-                ZStack {
-                    // Glow effect
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.blue.opacity(0.3))
-                        .blur(radius: 4)
-                        .frame(
-                            width: max(4, animatedFrame.width * scale + 4),
-                            height: max(4, animatedFrame.height * scale + 4)
-                        )
-                    
-                    // Main indicator
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.blue.opacity(0.8), Color.cyan.opacity(0.6)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 2)
-                                .stroke(Color.white.opacity(0.9), lineWidth: 1)
-                        )
-                        .frame(
-                            width: max(2, animatedFrame.width * scale),
-                            height: max(2, animatedFrame.height * scale)
-                        )
-                        .shadow(color: Color.blue.opacity(0.5), radius: 3)
-                }
-                .position(
-                    x: (relativeX * scale) + (animatedFrame.width * scale / 2),
-                    y: (relativeY * scale) + (animatedFrame.height * scale / 2)
-                )
+            let inset = Self.inset
+            let innerWidth = geo.size.width - (inset * 2)
+            let innerHeight = geo.size.height - (inset * 2)
+
+            // Scale based on inner area
+            let scale = innerWidth / screenFrameQuartz.width
+
+            // Calculate position relative to the screen's origin
+            let relativeX = animatedFrame.minX - screenFrameQuartz.minX
+            let relativeY = animatedFrame.minY - screenFrameQuartz.minY
+
+            // Indicator size (scaled)
+            let indicatorWidth = max(4, animatedFrame.width * scale)
+            let indicatorHeight = max(4, animatedFrame.height * scale)
+
+            // Position within inner area, then offset by inset
+            let posX = inset + (relativeX * scale) + (indicatorWidth / 2)
+            let posY = inset + (relativeY * scale) + (indicatorHeight / 2)
+
+            // Window indicator - simple rectangle, no rounded corners
+            Rectangle()
+                .fill(Color.accentColor.opacity(0.6))
+                .frame(width: indicatorWidth, height: indicatorHeight)
+                .position(x: posX, y: posY)
                 .scaleEffect(hasAppeared ? 1.0 : 0.8)
                 .opacity(hasAppeared ? 1.0 : 0)
-            }
         }
         .aspectRatio(screenFrameCocoa.size, contentMode: .fit)
         .onAppear {
@@ -115,17 +67,14 @@ struct WindowPositionView: View {
             }
         }
     }
-    
-    private func screenFrameQuartzHeight(cocoaFrame: CGRect) -> CGFloat {
-        return cocoaFrame.height
-    }
 }
 
 // MARK: - Mini Map with Animated Position
 struct AnimatedMiniMap: View {
     let windowFrame: CGRect
     let screenFrame: CGRect
-    
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulseScale: CGFloat = 1.0
     
     var body: some View {
@@ -141,7 +90,7 @@ struct AnimatedMiniMap: View {
                 
                 // Window position indicator
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Color.blue.opacity(0.6))
+                    .fill(Color.accentColor.opacity(0.6))
                     .frame(
                         width: max(4, windowFrame.width * scale),
                         height: max(4, windowFrame.height * scale)
@@ -152,6 +101,7 @@ struct AnimatedMiniMap: View {
                     )
                     .scaleEffect(pulseScale)
                     .onAppear {
+                        guard !reduceMotion else { return }
                         withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
                             pulseScale = 1.05
                         }
