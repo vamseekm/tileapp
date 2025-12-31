@@ -6,6 +6,16 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                Picker("Sidebar background", selection: $settings.sidebarOpacity) {
+                    ForEach(SidebarOpacity.allCases, id: \.self) { opacity in
+                        Text(opacity.displayName).tag(opacity)
+                    }
+                }
+            } header: {
+                Text("Appearance")
+            }
+
+            Section {
                 Toggle("Sort by last accessed time", isOn: $settings.sortByLastAccessed)
             } header: {
                 Text("Sorting")

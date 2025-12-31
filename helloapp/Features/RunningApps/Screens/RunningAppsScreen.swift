@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct RunningAppsScreen: View {
     @StateObject private var viewModel = RunningAppsViewModel()
     @EnvironmentObject var sideBarService: SideBarService
+    @ObservedObject private var settings = AppSettings.shared
     @StateObject private var previewOverlay = PreviewOverlayWindow()
     @StateObject private var blurWindow = BackgroundBlurWindow()
     @State private var windowSizeUpdateTask: DispatchWorkItem?
@@ -85,7 +86,7 @@ struct RunningAppsScreen: View {
             }
         }
         .ignoresSafeArea()
-        .background(Color.clear)
+        .background(sidebarBackground)
         .background { WindowAccessor { self.hostWindow = $0 } }
         .onAppear {
             setupWindow()
@@ -163,7 +164,18 @@ struct RunningAppsScreen: View {
     private func setupWindow() {
         viewModel.startMonitoring()
     }
-    
+
+    private var sidebarBackground: Color {
+        switch settings.sidebarOpacity {
+        case .transparent:
+            return Color.clear
+        case .semiTransparent:
+            return Color(nsColor: NSColor(calibratedWhite: 0.15, alpha: 0.7))
+        case .opaque:
+            return Color(nsColor: NSColor(calibratedWhite: 0.15, alpha: 1.0))
+        }
+    }
+
     private func updateWindowSize() {
         guard let window = hostWindow else { return }
         
