@@ -7,6 +7,7 @@
 
 import SwiftUI
 import Combine
+import ServiceManagement
 
 enum SidebarOpacity: String, CaseIterable {
     case transparent = "transparent"
@@ -47,6 +48,12 @@ class AppSettings: ObservableObject {
         }
     }
 
+    @Published var launchAtLogin: Bool {
+        didSet {
+            updateLaunchAtLogin(launchAtLogin)
+        }
+    }
+
     private init() {
         self.sortByLastAccessed = UserDefaults.standard.object(forKey: Self.sortByLastAccessedKey) as? Bool ?? false
         self.customAppOrder = UserDefaults.standard.stringArray(forKey: Self.customAppOrderKey) ?? []
@@ -55,6 +62,19 @@ class AppSettings: ObservableObject {
             self.sidebarOpacity = opacity
         } else {
             self.sidebarOpacity = .semiTransparent
+        }
+        self.launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    private func updateLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            print("Failed to update launch at login: \(error)")
         }
     }
 }

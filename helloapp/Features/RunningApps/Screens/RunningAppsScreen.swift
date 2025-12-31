@@ -185,9 +185,9 @@ struct RunningAppsScreen: View {
         case .transparent:
             Color.clear
         case .semiTransparent:
-            Rectangle().fill(.ultraThinMaterial)
+            Rectangle().fill(.ultraThinMaterial).opacity(0.6)
         case .opaque:
-            Rectangle().fill(.regularMaterial)
+            Rectangle().fill(Color(nsColor: .windowBackgroundColor))
         }
     }
 

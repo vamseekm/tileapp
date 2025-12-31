@@ -31,7 +31,7 @@ struct helloappApp: App {
         .windowStyle(.hiddenTitleBar) 
         .defaultSize(width: 600, height: 800)
         
-        WindowGroup(id: "settings") {
+        Window("Settings", id: "settings") {
             SettingsView()
                 .onAppear {
                     // Ensure settings window is front and center
@@ -39,6 +39,7 @@ struct helloappApp: App {
                 }
         }
         .windowResizability(.contentSize)
+        .defaultPosition(.center)
         
         MenuBarExtra("HelloApp", systemImage: "square.stack.3d.up") {
             MenuBarContent()
