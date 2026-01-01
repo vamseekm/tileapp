@@ -25,6 +25,7 @@ class SideBarService: ObservableObject {
     
     private var triggerWindows: [EdgeTriggerWindow] = []
     private var isIntroAnimationActive = false
+    private var keyEventMonitor: Any?
     
     // Config
     enum SideBarPosition: String, CaseIterable, Identifiable {
@@ -58,6 +59,24 @@ class SideBarService: ObservableObject {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+
+        // Monitor for ESC key to hide sidebar (global monitor works even when app isn't focused)
+        keyEventMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self = self else { return }
+
+            // ESC key code is 53
+            if event.keyCode == 53 && self.isVisible {
+                DispatchQueue.main.async {
+                    self.forceHideSideBar()
+                }
+            }
+        }
+    }
+
+    deinit {
+        if let monitor = keyEventMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
     }
     
     func playIntroAnimation() {
@@ -128,7 +147,7 @@ class SideBarService: ObservableObject {
     
     func showSideBar(on screen: NSScreen? = nil) {
         guard !isIntroAnimationActive else { return }
-        
+
         // If a screen is specified, update activeScreen.
         // If nil (e.g. keyboard shortcut?), fallback to main.
         if let screen = screen {
@@ -136,9 +155,35 @@ class SideBarService: ObservableObject {
         } else if self.activeScreen == nil {
              self.activeScreen = NSScreen.main
         }
-        
+
         isVisible = true
         triggerWindows.forEach { $0.hide() } // Smoothly hide triggers
+
+        // Schedule a safety hide in case user triggers sidebar but never hovers content
+        // This prevents the sidebar from getting stuck visible
+        scheduleSafetyHide()
+    }
+
+    private func scheduleSafetyHide() {
+        safetyHideWorkItem?.cancel()
+
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            // Only hide if not being hovered
+            if !self.isHoveringSideBar && self.isVisible {
+                self.isVisible = false
+                self.triggerWindows.forEach { $0.show() }
+            }
+        }
+
+        safetyHideWorkItem = workItem
+        // 3 second safety timeout - long enough for user to reach sidebar
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: workItem)
+    }
+
+    private func cancelSafetyHide() {
+        safetyHideWorkItem?.cancel()
+        safetyHideWorkItem = nil
     }
     
     func hideSideBar() {
@@ -148,14 +193,24 @@ class SideBarService: ObservableObject {
             isVisible = false
         }
     }
+
+    func forceHideSideBar() {
+        guard !isIntroAnimationActive else { return }
+        isHoveringSideBar = false
+        isVisible = false
+        triggerWindows.forEach { $0.show() }
+    }
     
     private var hideWorkItem: DispatchWorkItem?
+    private var safetyHideWorkItem: DispatchWorkItem?
     
     private func updateVisibility() {
         // Cancel any pending hide operation
         hideWorkItem?.cancel()
-        
+
         if isHoveringSideBar {
+            // User is hovering sidebar - cancel any safety hide and keep visible
+            cancelSafetyHide()
             isVisible = true
             triggerWindows.forEach { $0.hide() }
         } else {
@@ -167,7 +222,7 @@ class SideBarService: ObservableObject {
                     self.triggerWindows.forEach { $0.show() }
                 }
             }
-            
+
             hideWorkItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: workItem)
         }

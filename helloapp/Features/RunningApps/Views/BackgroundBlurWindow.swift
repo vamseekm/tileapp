@@ -80,7 +80,7 @@ class BackgroundBlurWindow: ObservableObject {
         // If main app is .floating, this should be .floating - 1
         window.level = NSWindow.Level(Int(NSWindow.Level.floating.rawValue) - 1)
         
-        window.ignoresMouseEvents = false // Let it capture clicks if we want to dismiss on click later
+        window.ignoresMouseEvents = true // Blur is purely visual, never block interaction with other apps
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         
         let visualEffect = NSVisualEffectView()

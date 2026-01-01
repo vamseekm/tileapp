@@ -15,7 +15,8 @@ final class EdgeTriggerWindow: NSPanel {
     private var trackingArea: NSTrackingArea?
     private weak var sideBarService: SideBarService?
     private weak var targetScreen: NSScreen?
-    
+    private var pendingTriggerWorkItem: DispatchWorkItem?
+
     private enum Constants {
         static let width: CGFloat = 10
         static let edgeThreshold: CGFloat = 20.0
@@ -46,7 +47,7 @@ final class EdgeTriggerWindow: NSPanel {
         self.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
         self.isFloatingPanel = true
         self.worksWhenModal = true
-        self.ignoresMouseEvents = false // Must receive mouse events
+        self.ignoresMouseEvents = false // Must receive mouse events for tracking area
         
         self.contentView = NSView()
         self.contentView?.wantsLayer = true
@@ -103,6 +104,10 @@ final class EdgeTriggerWindow: NSPanel {
     // ... existing code ...
     
     func hide() {
+        // Cancel any pending trigger to prevent race conditions
+        pendingTriggerWorkItem?.cancel()
+        pendingTriggerWorkItem = nil
+
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = Constants.animationDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -143,56 +148,64 @@ final class EdgeTriggerWindow: NSPanel {
             let mouseLocation = window.mouseLocationOutsideOfEventStream
             let convertedLocation = contentView.convert(mouseLocation, from: nil)
             if contentView.bounds.contains(convertedLocation) {
-                self.checkTrigger()
+                self.scheduleTriggerCheck()
             }
         }
     }
     
     override func mouseEntered(with event: NSEvent) {
-        checkTrigger()
+        scheduleTriggerCheck()
     }
-    
+
     override func mouseMoved(with event: NSEvent) {
-        checkTrigger()
+        scheduleTriggerCheck()
     }
-    
-    private func checkTrigger() {
-        // Trigger visibility in service with a delay
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            guard let self = self else { return }
-            
-            // Robust check: Is the mouse near the active edge?
-            // We check proximity to the screen edge rather than just "inside the window frame"
-            // because fast movements or exact edge pixels might be tricky with simple bounds checks.
-            let location = NSEvent.mouseLocation
-            guard let screen = self.targetScreen else { return }
-            
-            // Safety check: Ensure screen is still valid
-            if !NSScreen.screens.contains(screen) { return }
-            
-            var isAtEdge = false
-            
-            guard let sideBarService = self.sideBarService else { return }
-            
-            switch sideBarService.position {
-            case .left:
-                isAtEdge = location.x <= (screen.frame.minX + Constants.edgeThreshold)
-            case .right:
-                isAtEdge = location.x >= (screen.frame.maxX - Constants.edgeThreshold)
-            }
-            
-            // Also check vertical bounds to ensure we are roughly over the trigger area
-            let isVerticallyAligned = location.y >= (self.frame.minY - Constants.verticalPadding) &&
-                                      location.y <= (self.frame.maxY + Constants.verticalPadding)
-            
-            if isAtEdge && isVerticallyAligned {
-                sideBarService.showSideBar(on: screen)
-            }
+
+    override func mouseExited(with event: NSEvent) {
+        // Cancel pending trigger when mouse leaves - prevents race conditions
+        pendingTriggerWorkItem?.cancel()
+        pendingTriggerWorkItem = nil
+    }
+
+    private func scheduleTriggerCheck() {
+        // Cancel any existing pending trigger
+        pendingTriggerWorkItem?.cancel()
+
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.performTriggerCheck()
+        }
+
+        pendingTriggerWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: workItem)
+    }
+
+    private func performTriggerCheck() {
+        // Robust check: Is the mouse near the active edge?
+        let location = NSEvent.mouseLocation
+        guard let screen = self.targetScreen else { return }
+
+        // Safety check: Ensure screen is still valid
+        if !NSScreen.screens.contains(screen) { return }
+
+        var isAtEdge = false
+
+        guard let sideBarService = self.sideBarService else { return }
+
+        switch sideBarService.position {
+        case .left:
+            isAtEdge = location.x <= (screen.frame.minX + Constants.edgeThreshold)
+        case .right:
+            isAtEdge = location.x >= (screen.frame.maxX - Constants.edgeThreshold)
+        }
+
+        // Also check vertical bounds to ensure we are roughly over the trigger area
+        let isVerticallyAligned = location.y >= (self.frame.minY - Constants.verticalPadding) &&
+                                  location.y <= (self.frame.maxY + Constants.verticalPadding)
+
+        if isAtEdge && isVerticallyAligned {
+            sideBarService.showSideBar(on: screen)
         }
     }
-    
-    // We don't need mouseExited because the main sidebar window handles its own "keep alive" logic
-    // via onHover. This trigger just "wakes it up".
 }
 
 
